@@ -1,11 +1,11 @@
 name: hermes-lang-pl
-version: 0.2.0
+version: 0.3.0
 description: >-
   Polish (Polski) language pack for Hermes Agent — core CLI/gateway messages, the Desktop app and the TUI.
   Disclosure — text-only language pack; no code, no network.
 author: Teknium
 license: MIT
-homepage: https://github.com/teknium1/hermes-lang-pl
+homepage: https://github.com/imper86/hermes-lang-pl
 tags: [i18n, language-pack, polish]
 requires_hermes: ">=0.22"
 provides_locales:

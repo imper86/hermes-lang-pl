@@ -8,16 +8,26 @@ over its bundled English:
 
 | File | Surface | Source it mirrors | Keys |
 |---|---|---|---|
-| `locales/pl.yaml` | core (Python `t()`: approval prompts, gateway/slash replies, CLI, tips, tool verbs…) | `locales/en.yaml` | 3426 / 3426 |
-| `locales/pl.desktop.yaml` | Hermes Desktop | `apps/desktop/src/i18n/en.ts` (`locales/_keys.desktop.json`) | 4992 / 4916 (17 skipped, see below) |
-| `locales/pl.tui.yaml` | Hermes TUI (`hermes --tui`) | `ui-tui/src/i18n/en.ts` (`locales/_keys.tui.json`) | 1250 / 1250 |
+| `locales/pl.yaml` | core (Python `t()`: approval prompts, gateway/slash replies, CLI, tips, tool verbs…) | `locales/en.yaml` | 3585 / 3585 |
+| `locales/pl.desktop.yaml` | Hermes Desktop | `apps/desktop/src/i18n/en.ts` (`locales/_keys.desktop.json`) | 7458 / 7476 (18 skipped, see below) |
+| `locales/pl.tui.yaml` | Hermes TUI (`hermes --tui`) | `ui-tui/src/i18n/en.ts` (`locales/_keys.tui.json`) | 1465 / 1465 |
+
+The *Keys* column shows translated keys / English keys on Hermes `main` @ `386e0a799a` (2026-12-12).
+For the Hermes 1.0.2 release the pack covers core 3553 / 3553, TUI 1462 / 1462 and Desktop 6135 / 6151.
+
+The Desktop catalog also has 1202 `redesign.*` keys. Hermes 1.0.2 does not know these keys and ignores them.
+That release shows the matching screens in English. The translations apply in a Hermes version that has the
+`redesign.*` keys.
 
 ## Install
 
 ```bash
-hermes plugins install https://github.com/teknium1/hermes-lang-pl
+hermes plugins install https://github.com/imper86/hermes-lang-pl
 hermes config set display.language pl
 ```
+
+This repository is a fork of [teknium1/hermes-lang-pl](https://github.com/teknium1/hermes-lang-pl) and keeps the
+same plugin name. If the original pack is installed, remove it first: `hermes plugins uninstall hermes-lang-pl`.
 
 Restart the gateway / Desktop / TUI afterwards. `hermes plugins validate <path>` on a checkout of this repo
 confirms the pack parses and its keys are known. Requires Hermes `>= 0.22` (pluggable i18n).
@@ -53,23 +63,28 @@ To go back: `hermes config set display.language en`; to remove: `hermes plugins 
 
 ### Not translated (fall back to English)
 
-17 Desktop entries cannot be expressed as a positional string and are intentionally absent from
-`pl.desktop.yaml` (the app shows English for them): editorial intro content (`intro.custom`), array/object leaves
-(`composer.newSessionPlaceholders`, `composer.followUpPlaceholders`, `sidebar.projects.branchOff`), identity
-pass-throughs (`settings.vault.identifierShown`, `commandCenter.maintenance.bytes`, `rightSidebar.folderTip`) and
-**ternary-on-boolean entries** — strings where English interpolates a flag to choose between two wordings
-(`skills.toggleToolset` → `Turn {0} toolset {1 ? 'on' : 'off'}`, `settings.model.moaReferenceToggle`,
-`commandCenter.pets.toggleFailed`, `webhooks.toggleFailed`, `sidebar.projects.toggle`, `desktop.yoloSystem`,
-`ui.sidebar.toggle`, `settings.plugins.installModal.skillsReady`, `statusStack.control.gateLastExit`,
-`shell.modelMenu.poolAccounts`).
+18 Desktop entries are intentionally absent from `pl.desktop.yaml`. The app shows English for them.
 
-A pack string is positional and cannot branch, so translating one would render only the "on" variant — worse than
-English. When the English catalog gains a boolean-toggle entry, leaving it out is the correct choice, not an
-oversight.
+- Editorial intro content: `intro.custom`.
+- Array or object values: `composer.newSessionPlaceholders`, `composer.followUpPlaceholders`,
+  `composer.portalPlaceholders`, `settings.backup.replaces`, `settings.backup.keeps`,
+  `sidebar.projects.branchOff`.
+- Entries that return their argument unchanged: `settings.vault.identifierShown`,
+  `commandCenter.maintenance.bytes`, `rightSidebar.folderTip`.
+- Entries where a flag selects the wording and no neutral wording is correct: `desktop.yoloSystem`,
+  `statusStack.control.gateLastExit`, `redesign.agentOverview.needsSetupSummary`.
+- An empty English value: `redesign.portalBranch.branchedFrom.after`.
+- Entries with a different meaning in different Hermes versions: `commandCenter.maintenance.debugShareDesc`,
+  `debugShareConfirm`, `debugShareConfirmDesc` and `debugShareRunning`. Hermes 1.0.2 uploads the debug report to
+  a public paste service. Later versions send it privately to Nous. One Polish text cannot be correct for both,
+  and a wrong text here is a privacy risk.
 
-Note that the file also carries 66 keys that are no longer in the English catalog (`catalog.*`,
-`assistant.clarify.lateAnswer*` — residue from removed features). Hermes ignores them; they are kept for the
-maintainer to prune in a dedicated pass.
+A pack string is positional and cannot branch. If English uses a flag to choose between two wordings, use a
+neutral wording that is true for both, for example `Włącz lub wyłącz zestaw narzędzi {0}`. If there is no such
+wording, leave the entry out.
+
+The files also carry keys that are not in the current English catalogs: 98 core, 10 TUI and 158 Desktop keys.
+Hermes ignores them. They stay in the pack because older Hermes versions (`>= 0.22`) can still use them.
 
 ## Validation
 
@@ -78,11 +93,9 @@ catalog it mirrors — see [VALIDATION.md](VALIDATION.md) for the recorded outpu
 The pack is text-only, so the plugin security scanner's *caution* findings (`sudo`, `~/.ssh`, `curl | sh`
 mentioned inside translated UI strings) are expected and are not code.
 
-
-Every release is additionally checked with a script that asserts, per surface: YAML parses; every leaf is a string; the flattened
-key set equals the English key set (minus the documented skips); and the placeholder set of every value equals
-the English one. The check lives in the Hermes i18n campaign tooling (`check_pack.py`); its output for this release
-is recorded in the release notes.
+Each release also gets a script check per surface: the YAML parses, every leaf is a non-empty string, the key set
+equals the English key set minus the documented skips, and the placeholders are valid for the English entry. See
+[VALIDATION.md](VALIDATION.md) for the results.
 
 ## Contributing
 

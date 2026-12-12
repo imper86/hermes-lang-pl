@@ -1,4 +1,49 @@
-# Validation — desktop 4992 keys
+# Validation — v0.3.0
+
+Sources: hermes-agent `main` @ `386e0a799a` (2026-12-12) and tag `v1.0.2` @ `750c82d8c6`.
+
+| Surface | Keys in pack | Coverage of `main` | Coverage of `v1.0.2` |
+|---|---|---|---|
+| core | 3683 | 3585 / 3585 | 3553 / 3553 |
+| TUI | 1475 | 1465 / 1465 | 1462 / 1462 |
+| Desktop | 7616 | 7458 / 7476 | 6135 / 6151 |
+
+The missing Desktop entries are intentional (see README *Not translated*).
+
+Changes since the previous Desktop update:
+
+- Added keys: 257 core, 225 TUI, 2626 Desktop. 1202 of the Desktop keys are `redesign.*` keys.
+- Updated values: 89 core, 25 TUI and 107 Desktop entries whose English text changed after the translation. Many of
+  them named slash commands that Hermes renamed, for example `/topup` to `/billing topup`.
+- Removed keys: 2 Desktop entries (`commandCenter.maintenance.debugShareDesc`, `debugShareRunning`). Their
+  meaning is different in Hermes 1.0.2 and in `main`.
+
+## Hermes validator
+
+`validate_plugin_dir()` is the function behind `hermes plugins validate`. It ran from the `main` checkout with a
+temporary `HERMES_HOME`:
+
+```
+✓ manifest, manifest fields, requires_hermes, config schema, requires_env, oauth, loadable,
+  python dependencies, capability probe, built-in tool collisions, security scan, no core override
+✓ locale pl.desktop — pl.desktop.yaml: 7616 key(s), 7458 match the English desktop catalog
+✓ locale pl.tui — pl.tui.yaml: 1475 key(s), 1465 match the English tui catalog
+✓ locale pl — pl.yaml: 3683 key(s), 3585 match the English core catalog
+⚠ no __init__.py — capability probe skipped (manifest-only plugin)
+⚠ pl.desktop.yaml: 158 key(s) not in the English desktop catalog (ignored at runtime)
+⚠ pl.tui.yaml: 10 key(s) not in the English tui catalog (ignored at runtime)
+⚠ pl.yaml: 98 key(s) not in the English core catalog (ignored at runtime)
+```
+
+## Placeholder check
+
+- Core: the named placeholders of every value equal the English placeholders.
+- Desktop and TUI: every positional index is inside the argument list of the English function.
+- Every leaf is a non-empty string.
+
+The pack was not tested in a running Hermes Desktop application.
+
+## Previous update — desktop 4992 keys
 
 Sources: hermes-agent `origin/main` @ `a036b13793a` — `apps/desktop/src/i18n/en.ts`
 (4933 keys) cross-checked against `locales/_keys.desktop.json`.
