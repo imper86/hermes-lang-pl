@@ -67,6 +67,9 @@ gateway:
     usage_switch_model: '`/model <name>` — przełącz model'
     usage_switch_provider: '`/model <name> --provider <slug>` — przełącz dostawcę'
     usage_persist: '`/model <name> --global` — zapisz na stałe'
+    usage_reset: '`/model reset` — wyczyść nadpisanie modelu w tej sesji'
+    reset_done: Nadpisanie modelu sesji wyczyszczone — teraz używany jest `{model}` (domyślny dla kanału/globalny). Historia rozmowy została zachowana.
+    reset_none: Brak aktywnego nadpisania modelu sesji — już używany jest `{model}` (domyślny dla kanału/globalny).
     err_skew: "Ten gateway uruchomiono z kodu {boot_rev}, ale checkout na dysku to teraz {disk_rev}. Przełączenie modelu groziłoby awarią przez nieaktualne moduły — zrestartuj gateway, aby załadować nowy kod: hermes gateway restart"
     err_switch_failed: "Przełączenie na model {model} nie powiodło się ({error}); pozostaję na {current}."
     err_config_not_updated: "config.yaml nie został zaktualizowany ({error})"
@@ -74,6 +77,8 @@ gateway:
     next_turn_only: "    (tylko na następną turę — przywracane po jednej odpowiedzi)"
     switch_cancelled: "🟡 Przełączanie modelu anulowane. Bieżący model bez zmian ({model})."
     guard_confirm: "⚠️ **{title}**\n\n{message}\n\n_Wariant tekstowy: odpowiedz `{prefix}approve`, aby przełączyć, lub `{prefix}cancel`, aby zachować bieżący model._"
+    err_once_local: '`--once` nie jest dostępne w tej sesji; użyj `/model <name>` i przełącz z powrotem po tej turze.'
+    local_next_turn: Zacznie obowiązywać od następnej wiadomości.
   agents:
     header: 🤖 **Aktywni agenci i zadania**
     active_agents: '**Aktywni agenci:** {count}'
@@ -180,13 +185,13 @@ gateway:
       Użyj `/branch --here`, aby zamiast tego rozgałęzić w tym czacie.'
     thread_fallback: Nie udało się tutaj utworzyć wątku, więc gałąź zastąpiła sesję tego czatu.
   commands:
-    usage: 'Użycie: `/commands [page]`'
+    usage: 'Użycie: `/help [page]`'
     skill_header: '⚡ **Polecenia umiejętności**:'
     default_desc: Polecenie umiejętności
     none: Brak dostępnych poleceń.
     header: 📚 **Polecenia** (łącznie {total}, strona {page}/{total_pages})
-    nav_prev: '`/commands {page}` ← poprzednia'
-    nav_next: następna → `/commands {page}`
+    nav_prev: '`/{command} {page}` ← poprzednia'
+    nav_next: następna → `/{command} {page}`
     out_of_range: _(Żądana strona {requested} była poza zakresem, wyświetlam stronę {page}.)_
   compress:
     not_enough: Za mało rozmowy do skompresowania (potrzeba co najmniej 4 wiadomości).
@@ -209,9 +214,13 @@ gateway:
     upload_failed: '✗ Nie udało się przesłać raportu diagnostycznego: {error}'
     header: '**Raport diagnostyczny przesłany:**'
     auto_delete: ⏱ Wklejki zostaną automatycznie usunięte po 6 godzinach.
-    full_logs_hint: Aby przesłać pełne logi, użyj `hermes debug share` z CLI.
+    full_logs_hint: To podsumowanie nie zawiera wierszy logów. Jeśli pomoc techniczna potrzebuje pełnych logów, uruchom `hermes debug share --nous` z CLI (prywatny magazyn).
     share_hint: Udostępnij te linki zespołowi Hermes, aby uzyskać pomoc.
     report_label: "Raport"
+    local_refused: '`/debug local` zostawia raport na maszynie, na której działa Hermes, więc nie jest dostępne z czatu. Wyślij `/debug upload`, aby przesłać raport zbiorczy.'
+    upload_hint: Niczego nie przesłano. Wyślij `/debug upload`, aby przesłać raport zbiorczy.
+    upload_hint_local: Niczego nie przesłano. Wyślij `/debug upload`, aby przesłać raport zbiorczy, lub `/debug local`, aby wyświetlić go tutaj.
+    nous_refused: 'Niczego nie przesłano. Prywatne przesyłanie do Nous nie jest stąd dostępne: uruchom `hermes debug share --nous` w terminalu lub użyj opcji Wyślij diagnostykę w aplikacji desktopowej. `/debug upload` przesyła podsumowanie do publicznego serwisu paste.'
   deny:
     stale: ❌ Polecenie odrzucone (zatwierdzenie było nieaktualne).
     no_pending: Brak oczekującego polecenia do odrzucenia.
@@ -219,19 +228,13 @@ gateway:
     denied_plural: '❌ Polecenia odrzucone (liczba poleceń: {count}).'
     denied_reason_singular: '❌ Polecenie odrzucone. Powód przekazany agentowi: "{reason}"'
     denied_reason_plural: '❌ Polecenia odrzucone (liczba poleceń: {count}). Powód przekazany agentowi: "{reason}"'
+  usage_limit:
+    picker_title: 'Kontynuuj na innym modelu:'
+    switch_choice: Przełącz na {model} ({note})
   fast:
     not_supported: ⚡ /fast jest dostępne tylko dla modeli OpenAI obsługujących Priority Processing.
-    status: '⚡ Priority Processing
-
-
-      Bieżący tryb: `{mode}`
-
-
-      _Użycie:_ `/fast <normal|fast|auto|cold|status>`'
-    unknown_arg: '⚠️ Nieznany argument: `{arg}`
-
-
-      **Dozwolone opcje:** normal, fast, auto, cold, status'
+    status: "⚡ Priority Processing\n\nBieżący tryb: `{mode}`\n\n_Użycie:_ `/fast <normal|fast|auto|cold|ultrafast|status>`"
+    unknown_arg: "⚠️ Nieznany argument: `{arg}`\n\n**Dozwolone opcje:** normal, fast, auto, cold, ultrafast, status"
     saved: '⚡ ✓ Priority Processing: **{label}** (zapisano w konfiguracji)
 
       _(zacznie działać od następnej wiadomości)_'
@@ -251,6 +254,8 @@ gateway:
     choice_normal: normal — standardowe przetwarzanie
     choice_auto: auto — szybko przez pierwsze sekundy każdej tury
     choice_cold: cold — szybko tylko w pierwszej turze sesji
+    choice_ultrafast: ultrafast — OpenAI Ultrafast, cena 6x
+    ultrafast_not_supported: ⚡ Ultrafast nie jest dostępny dla `{model}` na tym koncie lub tej trasie.
   footer:
     status: '📎 Stopka runtime: **{state}**
 
@@ -288,9 +293,7 @@ gateway:
     skill_header: '
 
       ⚡ **Polecenia umiejętności** (aktywnych: {count}):'
-    more_use_commands: '
-
-      ... i {count} więcej. Użyj `/commands`, aby zobaczyć pełną listę ze stronami.'
+    more_use_commands: "\n... i {count} więcej. Użyj `/help 1`, aby zobaczyć pełną listę ze stronami."
   insights:
     invalid_days: 'Nieprawidłowa wartość --days: {value}'
     error: 'Błąd podczas generowania analiz: {error}'
@@ -381,17 +384,7 @@ gateway:
     level_disabled: none (wyłączone)
     scope_session: nadpisanie na sesję
     scope_global: konfiguracja globalna
-    status: '🧠 **Ustawienia rozumowania**
-
-
-      **Wysiłek:** `{level}`
-
-      **Zakres:** {scope}
-
-      **Wyświetlanie:** {display}
-
-
-      _Użycie:_ `/reasoning <none|minimal|low|medium|high|xhigh|max|ultra|reset|show|hide> [--global]`'
+    status: "🧠 **Ustawienia rozumowania**\n\n**Wysiłek:** `{level}`\n**Zakres:** {scope}\n**Wyświetlanie:** {display}\n\n_Użycie:_ `/reasoning <{levels}|reset|show|hide> [--global]`"
     display_on: wł. ✓
     display_off: wył.
     display_set_on: '🧠 ✓ Wyświetlanie rozumowania: **WŁ.**
@@ -437,24 +430,9 @@ gateway:
     more_lines: "\n_... (jeszcze {count} wierszy)_"
     block: "💭 **Rozumowanie:**\n```\n{reasoning}\n```\n\n{response}"
   reload_mcp:
-    cancelled: 🟡 /reload-mcp anulowano. Narzędzia MCP bez zmian.
-    always_followup: 'ℹ️ Przyszłe wywołania `/reload-mcp` będą wykonywane bez potwierdzenia. Włącz je ponownie przez `approvals.mcp_reload_confirm: true` w config.yaml.'
-    confirm_prompt: '⚠️ **Potwierdź /reload-mcp**
-
-
-      Przeładowanie serwerów MCP przebudowuje zestaw narzędzi tej sesji i **unieważnia pamięć podręczną promptów dostawcy** — następna wiadomość ponownie wyśle pełne tokeny wejściowe.  Na modelach z długim kontekstem lub wysokim rozumowaniem może to być kosztowne.
-
-
-      Wybierz:
-
-      • **Zatwierdź jednorazowo** — przeładuj teraz
-
-      • **Zawsze zatwierdzaj** — przeładuj teraz i wycisz ten monit na stałe
-
-      • **Anuluj** — pozostaw narzędzia MCP bez zmian
-
-
-      _Wersja tekstowa: odpowiedz `/approve`, `/always` lub `/cancel`._'
+    cancelled: 🟡 /reload mcp anulowano. Narzędzia MCP bez zmian.
+    always_followup: 'ℹ️ Przyszłe wywołania `/reload mcp` będą wykonywane bez potwierdzenia. Włącz je ponownie przez `approvals.mcp_reload_confirm: true` w config.yaml.'
+    confirm_prompt: "⚠️ **Potwierdź /reload mcp**\n\nPrzeładowanie serwerów MCP przebudowuje zestaw narzędzi tej sesji i **unieważnia pamięć podręczną promptów dostawcy** — następna wiadomość ponownie wyśle pełne tokeny wejściowe.  Na modelach z długim kontekstem lub wysokim rozumowaniem może to być kosztowne.\n\nWybierz:\n• **Zatwierdź jednorazowo** — przeładuj teraz\n• **Zawsze zatwierdzaj** — przeładuj teraz i wycisz ten monit na stałe\n• **Anuluj** — pozostaw narzędzia MCP bez zmian\n\n_Wersja tekstowa: odpowiedz `/approve`, `/always` lub `/cancel`._"
     header: '🔄 **Serwery MCP przeładowane**
 
       '
@@ -495,6 +473,7 @@ gateway:
     tip: '
 
       ✦ Wskazówka: {tip}'
+    paused_left: "\n⚠️ Wiadomości wysłane, gdy poprzednia rozmowa była wstrzymana ({count}), są nadal zapisane w poprzedniej rozmowie i pozostają bez odpowiedzi. Aby je uruchomić: /resume {session_id}, a następnie {discard}."
   restart:
     in_progress: ⏳ Ponowne uruchamianie gateway już trwa...
     restarting: ♻ Ponowne uruchamianie gateway. Jeśli nie otrzymasz powiadomienia w ciągu 60 sekund, uruchom ponownie z konsoli poleceniem `hermes gateway restart`.
@@ -567,6 +546,11 @@ gateway:
     more_untracked: "\n... i jeszcze {count}"
     untracked_label: "**Nieśledzone:**"
     truncated_note: "\n... (skrócono — łącznie wierszy: {lines}; użyj /diff --stat, aby zobaczyć podsumowanie)"
+  mute:
+    unmuted: 🔊 Wyciszenie wyłączone — znów słucham tego czatu.
+    usage: 'Użycie: `/mute [duration]` — np. `/mute`, `/mute 30m`, `/mute 2h`.'
+    muted_timed: 🔇 Wyciszono na {remaining}. Do tego czasu będę ignorować wiadomości w tym czacie — polecenia z ukośnikiem nadal działają, a ponowne `/mute` kończy wyciszenie wcześniej.
+    muted_indefinite: 🔇 Wyciszono. Będę ignorować wiadomości w tym czacie, dopóki ponownie nie wyślesz `/mute` — polecenia z ukośnikiem nadal działają.
   set_home:
     save_failed: 'Nie udało się zapisać kanału domowego: {error}'
     success: '✅ Kanał domowy ustawiony na **{name}** (ID: {chat_id}).
@@ -618,6 +602,20 @@ gateway:
       provider_usage_plus_estimate: "zużycie wg dostawcy + szacunek nowych wiadomości"
     source_line: "Źródło: {source}; liczby w kategoriach to szacunki lokalne."
     hint_all: "Użyj /context all, aby zobaczyć koszty poszczególnych umiejętności i zestawów narzędzi."
+    cache_warm: 'Cache promptu: ciepły do {until} (pozostało {remaining}; {ttl}, {confidence}).'
+    cache_expired: 'Cache promptu: wygasł {ago} temu ({ttl}, {confidence}); następna wiadomość przetworzy cały prompt od nowa.'
+    cache_maybe_warm: 'Cache promptu: może być jeszcze ciepły do {until} (najwyżej {remaining}; {ttl}, {confidence}).'
+    cache_unknown_moved: 'Cache promptu: stan nieznany (trasa, sesja lub kontekst zmieniły się od ostatniego żądania z cache).'
+    cache_unknown_route: 'Cache promptu: stan nieznany (ten dostawca nie podaje czasu przechowywania cache).'
+    cache_unknown_runtime: 'Cache promptu: stan nieznany (to środowisko samo ustawia opcje cache, a Hermes nie może ich odczytać).'
+    cache_unknown_storage: 'Cache promptu: stan nieznany (nie udało się odczytać magazynu sesji).'
+    cache_warming_off: 'Podtrzymywanie: wyłączone (dwa razy nie zdążyło).'
+    cache_tier_pending: 'Poziom: 5 min, dopóki 5-minutowy cache nie wygaśnie po raz pierwszy, potem 1 h.'
+    cache_learned: 'Wyuczono: {rule}.'
+    cache_confidence:
+      proven: potwierdzone
+      declared: zadeklarowane
+      assumed: założone
   status:
     header: 📊 **Stan gateway Hermes**
     matrix_scope_header: '**Zakres Matrix:**'
@@ -641,11 +639,15 @@ gateway:
     state_no: Nie
     queued: '**Oczekujące kontynuacje:** {count}'
     platforms: '**Połączone platformy:** {platforms}'
+  discard:
+    nothing: 'Nie ma czego odrzucać: ten czat nie ma tury utraconej przy restarcie.'
+    done: '🗑️ Odrzucone utracone tury: {count}; nie uruchomiono ich ponownie. Teraz odpowiem na Twoje zapisane wiadomości.'
   stop:
     stopped_pending: ⚡ Zatrzymano. Agent jeszcze nie zaczął — możesz kontynuować tę sesję.
     stopped: ⚡ Zatrzymano. Możesz kontynuować tę sesję.
     no_active: Brak aktywnego zadania do zatrzymania.
     force_stopped_pending: "⚡ Zatrzymano wymuszenie. Agent dopiero się uruchamiał — sesja odblokowana."
+    processes_stopped: 'Zatrzymano też procesy w tle uruchomione przez ten czat: {count}.'
   title:
     db_unavailable: Baza danych sesji jest niedostępna.
     warn_prefix: ⚠️ {error}
@@ -741,6 +743,7 @@ gateway:
     not_git_repo: ✗ To nie jest repozytorium git — nie można zaktualizować.
     hermes_cmd_not_found: ✗ Nie można znaleźć polecenia `hermes`. Hermes działa, ale polecenie aktualizacji nie znalazło pliku wykonywalnego w PATH ani przez bieżący interpreter Pythona. Spróbuj ręcznie uruchomić `hermes update` w terminalu.
     start_failed: '✗ Nie udało się rozpocząć aktualizacji: {error}'
+    already_running: ⏳ Aktualizacja już trwa; na jej pytania może odpowiedzieć tylko osoba, która ją uruchomiła. Poczekaj, aż się zakończy, a potem ponownie użyj /update.
     starting: ☤ Rozpoczynam aktualizację Hermes… Postęp będę pokazywać tutaj.
     reply_failed: "✗ Nie udało się wysłać odpowiedzi do procesu aktualizacji: {error}"
     reply_sent: "✓ Wysłano `{label}` do procesu aktualizacji."
@@ -767,6 +770,9 @@ gateway:
     label_cost_included: 'Koszt: w cenie'
     label_context: 'Kontekst: {used} / {total} ({pct}%)'
     label_compressions: 'Kompresje: {count}'
+    label_prompt_cache: 'Cache promptu: {state}'
+    cache_live: aktywny, pozostało {remaining} (do {until})
+    cache_cold: zimny (następna wiadomość przetworzy cały prompt od nowa)
     breakdown_header: 🧩 **Struktura kontekstu** _(szacunkowo)_
     breakdown_line: '• {label}: ~{count} ({pct}%)'
     breakdown_cat_system_prompt: Prompt systemowy
@@ -795,6 +801,7 @@ gateway:
     mode_log: '⚙️ Postęp narzędzi: **LOG** — cicho w czacie; wywołania narzędzi zapisywane do ~/.hermes/logs/tool_calls.log.'
     saved_suffix: _(zapisano dla **{platform}** — zacznie działać od następnej wiadomości)_
     save_failed: '_(nie można zapisać w konfiguracji: {error})_'
+    usage: 'Użycie: `/verbose` przełącza kolejne tryby postępu narzędzi; `/verbose {modes}` ustawia konkretny tryb.'
   voice:
     enabled_voice_only: 'Tryb głosowy włączony.
 
@@ -845,12 +852,16 @@ gateway:
     channel_deps_missing: "Brakuje zależności głosowych (PyNaCl / davey). Uruchom: `{hint}`"
     channel_join_permissions: "Nie udało się dołączyć do kanału głosowego. Sprawdź uprawnienia bota (Connect + Speak)."
     channel_joined: "Dołączono do kanału głosowego **{name}**.\nBędę wypowiadać swoje odpowiedzi i słuchać Ciebie. Użyj /voice leave, aby się rozłączyć."
+    channel_pipeline_supervisor: 'Tryb głosu: **nadzorca czasu rzeczywistego (grok)** — natychmiastowe odpowiedzi, właściwa praca zlecana Hermesowi.'
+    channel_pipeline_classic: 'Tryb głosu: **klasyczna transkrypcja** (nagranie → STT → agent → TTS).'
     channel_not_joined: "Nie jestem na kanale głosowym."
     channel_left: "Opuszczono kanał głosowy."
     transcript_echo: "**[Głos]** <@{user}>: {text}"
   yolo:
     disabled: ⚠️ Tryb YOLO **WYŁ.** na tę sesję — niebezpieczne polecenia będą wymagać zatwierdzenia.
     enabled: ⚡ Tryb YOLO **WŁ.** na tę sesję — wszystkie polecenia zatwierdzane automatycznie. Zachowaj ostrożność.
+    admin_only: Tylko administratorzy gateway mogą włączyć tryb YOLO.
+    shared_refused: Trybu YOLO nie można włączyć we współdzielonym czacie ani wątku — objąłby też pozostałych uczestników. Użyj wiadomości prywatnej.
   shared:
     session_db_unavailable: Baza danych sesji jest niedostępna.
     session_db_unavailable_prefix: Baza danych sesji jest niedostępna
@@ -863,6 +874,7 @@ gateway:
     none_marker: "(brak)"
     none_value: "brak"
     unknown_value: "nieznane"
+    fallback_model_suffix: ' — zapasowy dla `{primary}`'
   exec_approval:
     header: "Hermes chce uruchomić polecenie, które wymaga Twojej zgody"
     reason_label: "Powód oznaczenia"
@@ -876,6 +888,8 @@ gateway:
     action_always: "Zezwalaj zawsze"
     action_deny: "Odrzuć"
     deadline: "Jeśli nie odpowiesz w ciągu {window}, polecenie NIE zostanie uruchomione."
+    not_requester: Tylko {requester} może odpowiedzieć na tę prośbę o zatwierdzenie.
+    not_requester_admins_only: Na tę prośbę o zatwierdzenie może odpowiedzieć tylko administrator lub osoba z listy zatwierdzających.
     text_choice_once: "Odpowiedz `{prefix}approve`, aby uruchomić je jednorazowo"
     text_choice_session: "`{prefix}approve session`, aby zezwolić na ten wzorzec do końca tej sesji"
     text_choice_always: "`{prefix}approve always`, aby zezwolić na stałe"
@@ -883,6 +897,9 @@ gateway:
     text_choice_joiner: ", "
     text_choice_last: ", lub {choice}.\n"
     text_body: "{heading}\n```\n{command}\n```\n{reason_label}: {reason}\n\n"
+    truncated_full_above: 'Podgląd skrócony: pełne polecenie (znaków: {total}) znajduje się w wiadomości powyżej.'
+    truncated_deny_only: 'Podgląd skrócony (znaków: {total}), a pełnego polecenia nie można tu pokazać, więc dostępna jest tylko opcja Odrzuć. Sprawdź je w CLI lub aplikacji Desktop.'
+    text_prompt_deny_only: Pełna prośba o zatwierdzenie jest za długa dla tej platformy, więc dostępna jest tylko opcja Odrzuć. Sprawdź ją w CLI lub aplikacji Desktop.
   notify:
     media_kind:
       audio: "audio"
@@ -918,6 +935,7 @@ gateway:
     cancelled: "↩️ Doprecyzowanie anulowane — Twoja wiadomość zostanie potraktowana jako kontynuacja."
     expired: "⏳ To pytanie wygasło — wyślij nowe żądanie."
     native_stream_placeholder: "💬 Czekam na Twój wybór..."
+    skip_hint: Odpowiedz „skip”, aby pominąć to pytanie.
   errors:
     rate_limited: "⏱️ Usługa modelu AI ogranicza liczbę żądań. Odczekaj chwilę, a potem użyj /retry."
     auth_failed: "⚠️ Logowanie do usługi modelu AI nie powiodło się. Użyj /login, aby zalogować się ponownie, lub poproś osobę obsługującą tego bota o uruchomienie `hermes doctor` na hoście."
@@ -948,6 +966,10 @@ gateway:
     generic_failed_with_hint: "⚠️ Coś poszło nie tak i nie udało mi się dokończyć tej odpowiedzi.{hint}\nUżyj /retry, aby spróbować ponownie, lub /new, aby rozpocząć nową rozmowę. Szczegóły techniczne są w logu gatewaya (`hermes logs`)."
     history_unavailable: "⚠️ Historia tej sesji jest chwilowo niedostępna, więc ta wiadomość nie została przetworzona. Poproś operatora o sprawdzenie state.db, a gdy będzie sprawna, wyślij wiadomość ponownie. Użyj /reset tylko wtedy, gdy celowo chcesz rozpocząć nową rozmowę."
     no_credentials: "⚠️ Nie mogłem połączyć się z usługą modelu AI, więc ta wiadomość nie została przetworzona. Użyj /login, aby zalogować się ponownie, lub /model, aby wybrać inny model. Jeśli błąd się powtarza, uruchom `hermes doctor` na hoście."
+    cron_session_read_only: ⚠️ Ten czat należy do zaplanowanego zadania i uruchamia tylko to zadanie, więc Twoja wiadomość nie została uruchomiona. Rozpocznij nowy czat, aby ją wysłać.
+    workspace_unavailable: ⚠️ Folder roboczy tego czatu już nie istnieje ({path}), więc Twoja wiadomość nie została uruchomiona. Odtwórz folder lub przenieś czat do innego (`/worktree new` w CLI, Przenieś do projektu w aplikacji desktopowej), a następnie wyślij wiadomość ponownie.
+    workspace_recreated: ⚠️ Worktree tego czatu zniknął, więc Hermes utworzył nowy w {path}. Nie zawiera on niezacommitowanych zmian z poprzedniego.
+    launch_credentials_unavailable: ⚠️ Ten czat nie może już używać klucza API, z którym został uruchomiony{detail}, więc nic nie może w nim działać. Otwarty czat nigdy sam nie przełącza się na inny klucz, więc /retry zakończy się tak samo. Użyj /new, aby rozpocząć nowy czat z bieżącym kluczem.
   skills:
     disabled: "Umiejętność **{name}** jest zainstalowana, ale wyłączona.\nWłącz ją poleceniem: `hermes skills config`"
     not_installed: "Umiejętność **{name}** jest dostępna, ale niezainstalowana.\nZainstaluj ją poleceniem: `hermes skills install {install_name}`"
@@ -989,6 +1011,8 @@ gateway:
     reject_loop: "Agent pracuje — w trakcie przebiegu użyj /loop status / pause / stop, albo /stop przed ustawieniem nowej pętli."
     draining_maintenance: "⏳ Ten agent kończy pracę przed działaniem konserwacyjnym i nie przyjmuje teraz nowych tur. Wróci za chwilę — wyślij wiadomość ponownie wkrótce."
     another_turn_running: "⏳ W tej sesji nadal trwa inna tura. Aby chronić zapis rozmowy, ta wiadomość nie została przetworzona. Poczekaj na zakończenie aktywnej tury, a potem wyślij ją ponownie."
+    setup_timeout: ⏳ Przygotowanie tury utknęło bez aktywności agenta i zostało anulowane. Wyślij wiadomość ponownie.
+    setup_waiting: ⏳ Ta tura wciąż się uruchamia ({minutes} min, jeszcze bez aktywności agenta). Twoja wiadomość czeka w kolejce. Użyj /stop, aby anulować turę i całą kolejkę.
     behavior_queue_short: "kolejkuje na następną turę"
     behavior_queue_long: "Gdy Hermes jest zajęty, wiadomości będą kolejkowane na następną turę."
     behavior_steer_short: "kieruje do bieżącego przebiegu (po następnym wywołaniu narzędzia)"
@@ -1047,6 +1071,7 @@ gateway:
     ack_generate: "Generuję AGENTS.md na podstawie skanu projektu…"
   moa:
     prepare_failed: "Nie udało się przygotować tury MoA."
+    managed_session: '/moa nie jest dostępne w tej sesji: sesje w trybie bezpiecznym, bez konfiguracji, kanban i zarządzanych procesów roboczych uruchamiają każdą turę na własnym modelu. Wyślij prompt bez /moa.'
   quick_command:
     no_output: "Polecenie nie zwróciło żadnego wyniku."
     timed_out: "Szybkie polecenie przekroczyło limit czasu (30 s)."
@@ -1054,7 +1079,7 @@ gateway:
     no_command: "Szybkie polecenie '/{command}' nie ma zdefiniowanego polecenia."
     unsupported_type: "Szybkie polecenie '/{command}' ma nieobsługiwany typ (obsługiwane: 'exec', 'alias')."
     no_target: "Szybkie polecenie '/{command}' nie ma zdefiniowanego celu."
-  unknown_command: "Nieznane polecenie `/{command}`. Wpisz /commands, aby zobaczyć dostępne polecenia, albo wyślij ponownie bez początkowego ukośnika jako zwykłą wiadomość."
+  unknown_command: "Nieznane polecenie `/{command}`. Wpisz /help, aby zobaczyć dostępne polecenia, albo wyślij ponownie bez początkowego ukośnika jako zwykłą wiadomość."
   session:
     auto_reset_notice: "◐ Sesja zresetowana po zatrzymaniu. Historia rozmowy wyczyszczona.\nUżyj /resume, aby przeglądać i przywrócić poprzednią sesję.\n"
     auto_reset_context_exhausted: "\n\n🔄 Automatyczny reset sesji — rozmowa przekroczyła maksymalny rozmiar kontekstu i nie dało się jej dalej skompresować. Twoja następna wiadomość rozpocznie nową sesję."
@@ -1109,6 +1134,11 @@ gateway:
     db_fts_corrupt: "⚠️ Baza danych sesji zgłosiła błąd uszkodzenia ograniczony do indeksu wyszukiwania (FTS5); tabele wiadomości nie są uszkodzone. Do czasu naprawy wiadomości mogą nie być zapisywane: uruchom `hermes {profile_arg}doctor --fix`, a następnie uruchom gateway ponownie. Nie używaj narzędzi odzyskiwania ani nie przywracaj kopii zapasowej, dopóki `hermes {profile_arg}doctor` nie potwierdzi uszkodzenia."
     db_then_restart: "{action} Następnie `hermes {profile_arg}gateway restart`."
     db_unavailable: "⚠️ Baza danych sesji niedostępna — wiadomości mogą nie być zapisywane, a /resume będzie puste. Przyczyna: {cause}. {action}"
+  nous_grant:
+    expiring: '⚠️ Logowanie tego gateway do Nous Portal wygasa {when} (pozostało dni: ok. {days}). Potem modele Nous i narzędzia Tool Gateway przestaną tu działać. Aby je odnowić, wyślij mi /login w wiadomości prywatnej lub uruchom `hermes auth add nous --type oauth` na hoście.'
+  cron_store:
+    unwritable: '⚠️ Nie można zapisywać w magazynie cron {store} ({error}) od {since}. Zaplanowane zadania są pomijane, dopóki zapis nie będzie znów możliwy. Rozwiązanie: {fix}.'
+    recovered: '✅ Magazyn cron {store} znów przyjmuje zapis; pominięte uruchomienia: {skipped}, każde zadanie nadrabia zaległości jednym uruchomieniem.'
   whoami:
     scope_dm: "DM"
     scope_group: "grupa/kanał"
@@ -1117,19 +1147,19 @@ gateway:
     tier_admin: "Poziom: **administrator**\nPolecenia: wszystkie dostępne"
     tier_user: "Poziom: użytkownik\nPolecenia, które możesz uruchamiać: {commands}"
   platform:
-    usage: "Użycie: /platform <list|pause|resume> [nazwa]\n  /platform list — pokaż stan platform\n  /platform pause <nazwa> — przestań ponawiać próby dla niedziałającej platformy\n  /platform resume <nazwa> — ponownie dodaj wstrzymaną platformę do kolejki"
+    usage: "Użycie: /platforms <list|pause|resume> [nazwa]\n  /platforms list — pokaż stan platform\n  /platforms pause <nazwa> — przestań ponawiać próby dla niedziałającej platformy\n  /platforms resume <nazwa> — ponownie dodaj wstrzymaną platformę do kolejki"
     header: "**Platformy gateway**"
     connected: "Połączone: {platforms}"
     reason_default: "wstrzymano"
-    reason_manual: "wstrzymano przez /platform pause"
-    item_paused: "  · {name} — WSTRZYMANA ({reason}). Wznów poleceniem `/platform resume {name}`."
+    reason_manual: "wstrzymano przez /platforms pause"
+    item_paused: '  · {name} — WSTRZYMANA ({reason}). Wznów poleceniem `/platforms resume {name}`.'
     item_retrying: "  · {name} — ponawianie (próba {attempts})"
     none_failed: "Niedziałające/wstrzymane: (brak)"
-    usage_action: "Użycie: /platform {action} <nazwa>"
+    usage_action: 'Użycie: /platforms {action} <nazwa>'
     unknown: "Nieznana platforma: {name}"
     not_queued_pause: "{name} nie jest w kolejce ponawiania (jest połączona albo nie jest włączona)."
     already_paused: "{name} jest już wstrzymana."
-    paused: "✓ {name} wstrzymana. Wznów poleceniem `/platform resume {name}` lub zresetuj przez `hermes gateway restart`."
+    paused: "✓ {name} wstrzymana. Wznów poleceniem `/platforms resume {name}` lub zresetuj przez `hermes gateway restart`."
     not_queued_resume: "{name} nie jest w kolejce ponawiania — nie ma czego wznawiać."
     already_retrying: "{name} już ponawia próby — wznowienie nie jest potrzebne."
     resumed: "✓ {name} wznowiona — ponowna próba przy następnym cyklu obserwatora."
@@ -1173,8 +1203,8 @@ gateway:
     start_failed: "/review nie udało się uruchomić: {error}"
   subgoal:
     no_goal: "Brak aktywnego celu. Ustaw go poleceniem /goal <tekst>."
-    usage_remove: "Użycie: /subgoal remove <n>"
-    remove_not_int: "/subgoal remove: <n> musi być liczbą całkowitą (indeks od 1)."
+    usage_remove: 'Użycie: /goal remove <n>'
+    remove_not_int: '/goal remove: <n> musi być liczbą całkowitą (indeks od 1).'
     removed: "✓ Usunięto podcel {index}: {text}"
     cleared_one: "✓ Wyczyszczono {count} podcel."
     cleared_other: "✓ Wyczyszczono podcele: {count}."
@@ -1191,7 +1221,12 @@ gateway:
     complete: "Eksport zakończony."
     failed: "Błąd eksportu sesji: {error}"
   sessions:
-    usage_search: "Użycie: `/sessions search <zapytanie>`"
+    usage_search: 'Użycie: `/resume search <zapytanie>`'
+    listing_empty: "Nie znaleziono sesji.\nUżyj `/title Moja sesja`, aby nazwać ten czat, lub `/resume full`, aby uwzględnić sesje bez nazwy."
+    listing_current: (bieżąca)
+    listing_footer_pick: 'Wznów: `{command} 1` (numer z listy powyżej), `/resume <title>` lub `/resume <session id>`.'
+    listing_footer_ids: 'Wznów: `/resume <title>` lub `/resume <session id>`.'
+    listing_footer_more: 'Więcej: `/resume all`, `/resume full`, `/resume search <query>`.'
     all_requires_admin: "_Uwaga: `all` (lista z wielu czatów) wymaga skonfigurowanego administratora; wyświetlam tylko sesje z tego czatu._"
     title_matching: "Sesje pasujące do „{query}”"
     title_all: "Sesje"
@@ -1202,6 +1237,10 @@ gateway:
     header: "💳 **Saldo Nous**"
     portal_link: "Zarządzaj rozliczeniami w portalu: {url}"
     hint: "Doładuj środki i zarządzaj rozliczeniami w przeglądarce — saldo zaktualizuje się tutaj po chwili."
+    billing_usage: 'Użycie: /billing [topup|upgrade]'
+    upgrade_link: 'Zmień plan na portalu: {url}'
+    billing_unreachable: Nie można połączyć się z usługą rozliczeń — sprawdź połączenie i spróbuj ponownie.
+    team_account: To konto należy do {org}. Zespoły mają wspólne saldo · użyj /billing topup, aby dodać środki.
   login:
     free_tier_remaining: "\nNiektóre czaty nadal korzystają z planu bezpłatnego; użyj /model w tych czatach, aby przełączyć."
 platform:
@@ -1235,6 +1274,17 @@ platform:
       video_failed: "⚠️ Nie udało się dostarczyć załącznika wideo."
       file_failed: "⚠️ Nie udało się dostarczyć załączonego pliku ({name})."
       attachment_failed: "⚠️ Nie udało się dostarczyć załącznika."
+    vault_code:
+      title: 🔐 Kod weryfikacyjny dla {site}
+      body: '{site} prosi o jednorazowy kod (SMS lub e-mail). Naciśnij przycisk i wpisz go w formularzu, który się otworzy: kod trafia prosto na stronę i nigdy nie jest tu publikowany.'
+      button: Wpisz kod
+      modal_title: Kod dla {site}
+      input_label: Kod jednorazowy
+      submitted: Kod przesłany; wpisuję go na stronie.
+      ended: Ta prośba o kod już się zakończyła; niczego nie wpisano.
+      not_author: Kod może wpisać tylko osoba, która rozpoczęła to żądanie.
+      submitted_footer: ✓ Kod przesłany
+    response_as_file: '📎 Długa odpowiedź: pełny tekst jest w załączniku.'
   weixin:
     voice_as_attachment: "[wiadomość głosowa jako załącznik]"
   signal:
@@ -1253,6 +1303,8 @@ platform:
       confirm_title: "Potwierdź"
       already_resolved: "To zatwierdzenie zostało już rozstrzygnięte~"
       expired: "⌛ Zatwierdzenie wygasło — polecenie nie zostało wykonane (upłynął limit czasu lub rozstrzygnięto je gdzie indziej)"
+      no_longer_pending: ⌛ Ta prośba o zatwierdzenie już nie czeka (upłynął limit czasu lub odpowiedziano na nią gdzie indziej)
+      click_failed: ⚠️ Nie udało się zapisać wyboru. Kliknij ponownie lub odpowiedz za pomocą /approve albo /deny.
       by_user: "{label} — {user}"
       resolved_once: "Zatwierdzono jednorazowo"
       resolved_session: "Zatwierdzono na tę sesję"
@@ -1357,6 +1409,8 @@ platform:
         description: "Pokaż dostępne polecenia"
       insights:
         arg_days: "Liczba dni do analizy (domyślnie: 7)"
+      reload:
+        arg_target: Co przeładować
       reload_skills:
         description: "Przeskanuj ponownie ~/.hermes/skills/ w poszukiwaniu nowych lub usuniętych umiejętności"
       voice:
@@ -1422,6 +1476,7 @@ platform:
       ack_4: "Daj mi sekundę."
       ack_5: "Robi się."
       left_inactivity: "Opuszczono kanał głosowy (limit czasu bezczynności)."
+      realtime_lost: '*Utracono głos w czasie rzeczywistym — wracam do klasycznej transkrypcji.*'
     security:
       unauthorized_slash_alert: "⚠️ Nieautoryzowana próba użycia polecenia Discord\nUżytkownik: {user_name} ({user_id})\nKanał: {chan_id} (serwer {guild_id})\nPolecenie: {command_text}\nPowód: {reason}"
     thread:
@@ -1491,6 +1546,11 @@ platform:
       affirm: "✓ Tak"
       negate: "✗ Nie"
       other: "✏️ Inne (wpisz odpowiedź)"
+      multi_hint: Wybierz co najmniej jedną opcję, a następnie dotknij Wyślij.
+      send: ✅ Wyślij
+      selected_count: 'Wybrano: {count}'
+      select_one: Najpierw wybierz co najmniej jedną opcję.
+      toggle_failed: Nie udało się zaktualizować wyboru — dotknij ponownie.
       expired_toast: "⚠️ Ten monit wygasł — użyj /retry."
       expired_body: "⚠️ To pytanie wygasło lub sesja została zresetowana — użyj /retry."
       type_answer: "✏️ Wpisz swoją odpowiedź na czacie."
@@ -1529,6 +1589,9 @@ platform:
       appended_by: "— {label} przez {user}"
     user_fallback: "Użytkownik"
     install_hint: "Uruchom `hermes setup`, aby zainstalować obsługę Telegram."
+    vault_code:
+      body: Odpowiedz na tę wiadomość, podając kod. Hermes od razu usunie Twoją odpowiedź i wpisze kod na stronie; model nigdy go nie zobaczy.
+      delete_failed: Nie udało się usunąć Twojej odpowiedzi. Usuń ją ręcznie.
   slack:
     approval:
       fallback_text: "⚠️ Wymagane zatwierdzenie polecenia: {command}"
@@ -1710,6 +1773,12 @@ platform:
   irc:
     quit_message: "Hermes Agent kończy pracę"
     standalone_quit: "dostarczono"
+  relay:
+    confirm_approve_once: Zatwierdź jednorazowo
+    confirm_always_approve: Zawsze zatwierdzaj
+    confirm_cancel: Anuluj
+    prompt_other: ✏️ Inne (wpisz odpowiedź)
+    prompt_expired: ⌛ To pytanie nie czeka już na odpowiedź. Wyślij odpowiedź jako zwykłą wiadomość.
   homeassistant:
     notification_title: "Hermes Agent"
 slash:
@@ -1784,7 +1853,9 @@ slash:
   import:
     description: "Importuj udostępnione archiwum profilu jako nowy profil"
   stop:
-    description: "Zabij wszystkie działające procesy w tle"
+    description: "Przerwij bieżącą turę i zatrzymaj podagentów oraz procesy w tle tej sesji"
+  discard:
+    description: Odrzuć turę utraconą przy restarcie Hermesa, aby kolejka tego czatu znów działała
   pause:
     description: "Wstrzymaj nową pracę globalnie (zatrzymanie awaryjne); '/pause off' wznawia"
   deny:
@@ -1856,7 +1927,7 @@ slash:
   reasoning:
     description: "Zarządzaj wysiłkiem i wyświetlaniem rozumowania"
   fast:
-    description: "Tryb szybki — OpenAI Priority Processing / Anthropic Fast Mode (normal/fast/auto/cold)"
+    description: "Tryb szybki — OpenAI Priority Processing / Anthropic Fast Mode (normal/fast/auto/cold/ultrafast)"
   skin:
     description: "Pokaż lub zmień skórkę/motyw wyświetlania"
   indicator:
@@ -1896,13 +1967,13 @@ slash:
   kanban:
     description: "Tablica współpracy wielu profili (zadania, powiązania, komentarze)"
   reload:
-    description: "Przeładuj zmienne .env do działającej sesji"
+    description: "Przeładuj .env, serwery MCP (mcp) lub umiejętności (skills)"
   reload-mcp:
     description: "Przeładuj serwery MCP z konfiguracji"
   reload-skills:
     description: "Przeskanuj ponownie ~/.hermes/skills/ pod kątem nowo zainstalowanych lub usuniętych umiejętności"
   browser:
-    description: "Połącz narzędzia przeglądarki z Twoją działającą przeglądarką z rodziny Chromium przez CDP lub przełącz na tryb Browser Use"
+    description: "Połącz narzędzia przeglądarki z Twoją działającą przeglądarką z rodziny Chromium przez CDP"
   plugins:
     description: "Wylistuj zainstalowane wtyczki i ich stan"
   commands:
@@ -1919,10 +1990,14 @@ slash:
     description: "Zobacz swój plan Nous i zmień go w przeglądarce"
   login:
     description: "Zaloguj się kontem Nous (zachowuje Twoje konektory)"
+  backup:
+    description: Migawki stanu i archiwa profili do udostępniania (snapshot, export, import)
+  billing:
+    description: Twoje saldo i plan Nous; `topup` dodaje środki, `upgrade` zmienia plan
   topup:
     description: "Pokaż saldo Nous i zarządzaj rozliczeniami w portalu"
   platforms:
-    description: "Pokaż stan gateway/platform komunikacyjnych"
+    description: "Pokaż stan platform komunikacyjnych; wstrzymaj lub wznów ponowne łączenie niedziałającej platformy"
   platform:
     description: "Wstrzymaj, wznów lub wylistuj zawodzącą platformę gateway"
   copy:
@@ -1934,9 +2009,16 @@ slash:
   version:
     description: "Pokaż wersję Hermes Agent"
   debug:
-    description: "Wyślij raport debugowania (informacje o systemie + logi) i uzyskaj linki do udostępnienia"
+    description: 'Raport debugowania (wersje, klucze konfiguracji, liczba błędów; bez treści logów): pokazuje informację o prywatności; /debug upload udostępnia linki'
   quit:
     description: "Wyjdź z CLI (użyj --delete, aby usunąć także historię sesji)"
+  folded:
+    goal-add: Dodaj dodatkowe kryteria aktywnego celu lub zarządzaj nimi
+    model-runtime: Przełącz środowisko codex app-server dla modeli OpenAI/Codex
+    status-egress: Pokaż stan proxy ruchu wychodzącego Dockera
+    help-pages: Przeglądaj wszystkie polecenia i umiejętności (ze stronicowaniem)
+  rewind:
+    description: Cofnij do wcześniejszego promptu, aby go edytować i wysłać ponownie, lub utwórz od niego odgałęzienie (Esc Esc)
 cli:
   billing:
     load_failed: "{label}: {error}"
@@ -1971,9 +2053,9 @@ cli:
     plan_free: "Free"
     renews_suffix: " · odnawia się {date}"
     plan_line: "Plan: {plan}{renews}"
-    free_models_only_hint: "> Free · tylko darmowe modele. Uruchom /subscription, aby uzyskać dostęp do modeli płatnych."
-    low_balance_usage: "! Niskie saldo · pozostało {amount}. Uruchom /topup lub /subscription."
-    usage_cta: "Uruchom /subscription, aby zmienić plan · /topup, aby doładować saldo"
+    free_models_only_hint: '> Free · tylko darmowe modele. Uruchom /billing upgrade, aby uzyskać dostęp do modeli płatnych.'
+    low_balance_usage: '! Niskie saldo · pozostało {amount}. Uruchom /billing topup lub /billing upgrade.'
+    usage_cta: "Uruchom /billing upgrade, aby zmienić plan · /billing topup, aby doładować saldo"
     choice_cancel: "Anuluj"
     choice_back: "Wstecz"
     choice_go_back: "Wróć"
@@ -2001,6 +2083,20 @@ cli:
     desc_auto_reload: "doładuj automatycznie, gdy saldo jest niskie"
     choice_monthly_limit: "Limit miesięczny"
     desc_monthly_limit: "pokaż miesięczny limit wydatków (tylko do odczytu)"
+    keep_going_choice: Kontynuuj, korzystając ze środków
+    keep_going_desc: użyj środków, gdy skończy się limit w planie
+    keep_going_on_line: 'Kontynuacja ze środków: włączona (używa Twoich środków, gdy skończy się limit w planie)'
+    keep_going_off_line: 'Kontynuacja ze środków: wyłączona (Hermes czeka na odnowienie limitu)'
+    keep_going_confirm_title: Kontynuować, korzystając ze środków?
+    keep_going_confirm_body: 'Użyj środków, gdy skończy się limit w planie. Wyłączone: Hermes czeka na odnowienie limitu.'
+    keep_going_turn_on: Włącz
+    keep_going_keep_off_desc: 'pozostaw wyłączone: Hermes czeka na odnowienie limitu'
+    keep_going_is_on_title: Kontynuacja ze środków jest włączona
+    keep_going_turn_off: Wyłącz
+    keep_going_turn_off_desc: Hermes czeka na odnowienie limitu
+    keep_going_leave_on: Pozostaw włączone
+    keep_going_turned_on: '✅ Kontynuacja ze środków: włączona. Używa Twoich środków, gdy skończy się limit w planie.'
+    keep_going_turned_off: '✅ Kontynuacja ze środków: wyłączona. Hermes czeka na odnowienie limitu.'
     cancelled: "Anulowano."
     cancelled_yellow: "🟡 Anulowano."
     cancelled_no_funds: "Anulowano. Nie dodano środków."
@@ -2058,16 +2154,16 @@ cli:
     monthly_cap_reached: "🔴 Osiągnięto miesięczny limit wydatków."
     try_again_in_min: " (spróbuj ponownie za ~{minutes} min)"
     too_many_charges: "🟡 Zbyt wiele obciążeń w tej chwili{mins}. To nie jest błąd płatności."
-    remote_spending_needs_approval: "🔴 Zdalne wydatki wymagają zatwierdzenia — uruchom /topup, aby na nie zezwolić, a następnie spróbuj ponownie."
+    remote_spending_needs_approval: "🔴 Zdalne wydatki wymagają zatwierdzenia — uruchom /billing topup, aby na nie zezwolić, a następnie spróbuj ponownie."
     your_topup: "Twoje doładowanie"
     charge_stepup_explain: "Aby obciążać kartę z tego terminala, zezwól raz na Zdalne wydatki. Otworzy się przeglądarka do autoryzacji, a potem {amount} zostanie dokończone tutaj."
     charge_stepup_noninteractive: "Uruchom `hermes portal` i zezwól na Zdalne wydatki, a następnie spróbuj ponownie."
-    charge_stepup_declined: "Nie wykonano obciążenia. Uruchom /topup, gdy zechcesz zezwolić na Zdalne wydatki."
+    charge_stepup_declined: "Nie wykonano obciążenia. Uruchom /billing topup, gdy zechcesz zezwolić na Zdalne wydatki."
     charge_stepup_not_granted: "Nie można zezwolić na Zdalne wydatki — musi to zatwierdzić administrator lub właściciel organizacji. Karta nie została obciążona."
-    allowed_but_org_off: "Zdalne wydatki są dozwolone dla tego terminala, ale nadal są wyłączone dla tej organizacji. Administrator rozliczeń może je włączyć na stronie Hermes Agent w portalu; potem uruchom ponownie /topup."
+    allowed_but_org_off: "Zdalne wydatki są dozwolone dla tego terminala, ale nadal są wyłączone dla tej organizacji. Administrator rozliczeń może je włączyć na stronie Hermes Agent w portalu; potem uruchom ponownie /billing topup."
     allowed_no_card: "Zezwolono na Zdalne wydatki — ale nie ma jeszcze zapisanej karty."
     topup_on_portal_to_continue: "Doładuj saldo i zarządzaj rozliczeniami w portalu, aby kontynuować."
-    allowed_run_topup: "Zezwolono na Zdalne wydatki. Uruchom /topup, aby kontynuować."
+    allowed_run_topup: "Zezwolono na Zdalne wydatki. Uruchom /billing topup, aby kontynuować."
     choice_resume_topup: "Wznów doładowanie {amount}"
     desc_resume_topup: "dokończ wstrzymany zakup"
     resume_topup_title: "Wznów doładowanie"
@@ -2101,11 +2197,12 @@ cli:
     default_ceiling_suffix: " (domyślny pułap)"
     used_this_month: "Zużyto {spent} z {limit} w tym miesiącu{ceiling}"
     monthly_limit_read_only: "Limit miesięczny ustawia się w portalu — terminal pokazuje go tylko do odczytu."
+    subcommand_usage: 'Użycie: /billing [topup|upgrade]'
   subscription:
     load_failed_label: "Nie można załadować subskrypcji"
     team_header: "Subskrypcja zespołowa"
     a_team_org: "organizacji zespołowej"
-    team_connected: "Ten terminal jest połączony z {org}. Zespoły korzystają ze wspólnego salda · użyj /topup, aby dodać środki."
+    team_connected: "Ten terminal jest połączony z {org}. Zespoły korzystają ze wspólnego salda · użyj /billing topup, aby dodać środki."
     personal_note: "Subskrypcje osobiste są przypisane do Twojego konta osobistego."
     your_plan: "Twój plan"
     cancels: "anulowanie"
@@ -2126,7 +2223,7 @@ cli:
     low_balance: "! Niskie saldo · pozostało {amount}. Doładuj saldo lub zmień plan na wyższy, zanim środki skończą się w trakcie pracy."
     plan_changes_need_admin: "Zmiany planu wymagają uprawnień administratora/właściciela organizacji."
     manage_url_line: "Zarządzaj subskrypcją: {url}"
-    open_then_rerun: "Otwórz go w przeglądarce, a następnie uruchom ponownie /subscription."
+    open_then_rerun: "Otwórz go w przeglądarce, a następnie uruchom ponownie /billing upgrade."
     start_subscription: "Rozpocznij subskrypcję"
     choose_plan: "Wybierz plan"
     start_opens_portal: "Rozpoczęcie subskrypcji otwiera portal, aby dodać kartę."
@@ -2135,7 +2232,7 @@ cli:
     cancelled_no_plan_started: "🟡 Anulowano. Nie rozpoczęto planu."
     opening_portal_to_start: "Otwieranie portalu, aby rozpocząć {plan}…"
     open_url_to_start: "Otwórz ten adres URL, aby rozpocząć {plan}: {url}"
-    finish_in_browser: "Dokończ w przeglądarce, a następnie uruchom ponownie /subscription."
+    finish_in_browser: "Dokończ w przeglądarce, a następnie uruchom ponownie /billing upgrade."
     manage_your_subscription: "Zarządzaj subskrypcją"
     desc_open_subscription_page: "otwórz stronę subskrypcji w przeglądarce"
     choice_copy_link: "Kopiuj link"
@@ -2191,14 +2288,14 @@ cli:
     pending_scheduled: "Zaplanowano — Twój plan nie zmienia się dzisiaj. Zachowujesz go do końca okresu rozliczeniowego, a potem nastąpi zmiana."
     pending_cancel_scheduled: "Zaplanowano — Twój plan pozostaje aktywny do końca okresu rozliczeniowego, a potem zostanie anulowany. Dzisiaj nic się nie zmienia."
     pending_resumed: "Cofnięto — pozostajesz na obecnym planie."
-    rerun_to_review: "Uruchom ponownie /subscription w dowolnym momencie, aby to sprawdzić."
+    rerun_to_review: "Uruchom ponownie /billing upgrade w dowolnym momencie, aby to sprawdzić."
     stepup_explain: "Aby zmienić plan z terminala, zezwól raz na Zdalne wydatki. Otworzy się przeglądarka do autoryzacji, a potem zmiana zostanie dokończona tutaj."
-    stepup_noninteractive: "Uruchom `hermes portal` i zezwól na Zdalne wydatki, a następnie uruchom ponownie /subscription."
+    stepup_noninteractive: "Uruchom `hermes portal` i zezwól na Zdalne wydatki, a następnie uruchom ponownie /billing upgrade."
     stepup_declined: "Nie wprowadzono zmian. Zezwól na Zdalne wydatki, gdy będziesz gotowy."
     stepup_not_granted: "Nie można zezwolić na Zdalne wydatki — musi to zatwierdzić administrator lub właściciel tej organizacji."
     remote_spending_not_allowed_yet: "🟡 Zdalne wydatki nie są jeszcze dozwolone. Zezwól na nie, a następnie spróbuj ponownie."
     upgrade_ambiguous: "🟡 Nie można potwierdzić zmiany planu — karta mogła zostać obciążona lub nie."
-    rerun_to_check_plan: "Uruchom ponownie /subscription, aby sprawdzić swój plan, zanim spróbujesz ponownie."
+    rerun_to_check_plan: "Uruchom ponownie /billing upgrade, aby sprawdzić swój plan, zanim spróbujesz ponownie."
   model:
     switched: "✓ Model przełączony: {model}"
     acting_model: "Aktywny model (rozliczany za ten przebieg): {model}"
@@ -2219,10 +2316,13 @@ cli:
     usage_switch_reasoning: "przełącz i ustaw wysiłek rozumowania"
     usage_switch_provider: "przełącz dostawcę"
     usage_refresh: "pobierz ponownie aktualne listy modeli"
+    reset_none: Już używany jest skonfigurowany model domyślny ({model}) — nie ma czego resetować.
+    reset_no_default: Brak model.default w config.yaml — nie ma do czego zresetować.
     choice_switch_anyway: "Przełącz mimo to"
     desc_switch_anyway: "Użyj tego modelu w bieżącej sesji Hermes."
     choice_cancel: "Anuluj"
     desc_keep_current_model: "Zachowaj obecny model."
+    confirm_choice_prompt: 'Wybór [1/2]: '
     switch_cancelled: "Przełączenie modelu anulowano."
     selection_failed: "✗ Wybór modelu nie powiódł się: {error}"
     switch_failed: "⚠ Przełączenie na model {model} nie powiodło się ({error}); pozostaję na {old_model}."
@@ -2371,6 +2471,7 @@ cli:
     images_attached_other: "📎 Załączone obrazy: {count}"
     command_interrupted: "Polecenie przerwane."
     welcome: "Witaj w Hermes Agent! Wpisz wiadomość lub /help, aby zobaczyć polecenia."
+    vscode_images_hint: 'VS Code może pokazywać tu obrazy w pełnej rozdzielczości: włącz terminal.integrated.enableImages w ustawieniach.'
     activated_skills_label: "Aktywowane umiejętności:"
     redaction_disabled_title: "⚠  Redagowanie sekretów jest WYŁĄCZONE"
     redaction_disabled_body: "(HERMES_REDACT_SECRETS={value}). Klucze API i tokeny mogą pojawiać się w pełnej postaci w wyjściu czatu, plikach JSON sesji i logach. Ustaw {setting} w config.yaml, aby włączyć ponownie."
@@ -2447,6 +2548,31 @@ cli:
     label_recording: "  Nagrywanie: {value}"
     label_record_key: "  Klawisz nagrywania: {shortcut}"
     label_requirements: "Wymagania:"
+    realtime:
+      enabled_suffix: ' — czas rzeczywisty (grok)'
+      auto_listen_hint: Nasłuchiwanie włącza się automatycznie — po prostu mów
+      record_key_hint: '{shortcut}, aby wstrzymać/wznowić nasłuchiwanie'
+      start_failed: 'Nie udało się uruchomić głosu w czasie rzeczywistym: {error}'
+      connecting: Łączenie głosu w czasie rzeczywistym (grok)...
+      input_unavailable: 'Wejście głosowe niedostępne: {error}'
+      paused: Nasłuchiwanie w czasie rzeczywistym wstrzymane — {shortcut}, aby wznowić.
+      idle_paused: Od dłuższego czasu cisza — nasłuchiwanie w czasie rzeczywistym wstrzymane ({shortcut}, aby wznowić).
+      unsaid: 'Niewypowiedziane (rozmowa głosowa zakończyła się podczas wstrzymania): {text}'
+      ready: 🎙 Głos w czasie rzeczywistym gotowy — po prostu mów.
+      ready_hint: ({shortcut} wstrzymuje)
+      reconnecting: Ponowne łączenie głosu w czasie rzeczywistym…
+      unavailable: Głos w czasie rzeczywistym niedostępny ({detail}).
+      configured_unavailable: 'Głos w czasie rzeczywistym skonfigurowany, ale niedostępny: {detail}'
+      approval_spoken: Hermes potrzebuje Twojej zgody w terminalu.
+      status_line: '  Czas rzeczywisty:  {state} — xAI grok S2S, mózg: {brain}'
+      state_live: '{connection}, {listening}'
+      state_connected: połączono
+      state_connecting: łączenie
+      state_listening: nasłuchuje
+      state_paused: wstrzymane
+      state_failed: błąd (aktywny klasyczny tryb zapasowy)
+      state_idle: włączony (nieaktywny)
+      brain_supervisor: nadzorca (grok rozmawia, Hermes doradza)
   render:
     response_transformed: "[Odpowiedź przekształcona po strumieniowaniu]"
     banner_tagline: "{name} - framework agentów AI"
@@ -2482,6 +2608,7 @@ cli:
     queue_heading: "Kolejka · {count} w kolejce · /queue list{controls}"
     more_queued: "+{count} więcej"
     transcript_unavailable: "Zapis na żywo nie jest jeszcze dostępny."
+    control_pending: Wysyłanie…
     steer_prompt: "Skieruj: "
     roster_empty: "Brak aktywnych podagentów ani procesów w tle. Wyniki pojawią się w rozmowie."
     entry_gone: "Ten wpis nie jest już aktywny."
@@ -2501,6 +2628,7 @@ cli:
     process_goal_label: "proces w tle"
     last_output: "ostatnie: {detail}"
     starting: "uruchamianie"
+    running: działa
     exit_code: "kod wyjścia {code}"
     verdict_killed: "zabity"
     verdict_lost: "utracony"
@@ -2527,12 +2655,24 @@ cli:
     secret_set: "Ustawiono"
     set_up: "Skonfiguruj {name}"
     button_connect: "Połącz"
+    button_install: Zainstaluj
+    button_update: Aktualizuj
+    button_enable: Włącz
+    button_disable: Wyłącz
+    button_remove: Usuń
+    button_authorize: Autoryzuj
+    launch_runs: 'Uruchamia: {target}'
+    launch_connects_to: 'Łączy się z: {target}'
+    launch_previously: 'Poprzednio: {target}'
+    launch_working_dir: 'Katalog roboczy: {cwd}'
+    launch_env: 'Zmienne środowiskowe: {vars}'
     button_cancel: "Anuluj"
     button_continue: "Kontynuuj"
     press_enter_open: "Naciśnij Enter, aby otworzyć w przeglądarce"
     failed: "Połączenie nie powiodło się"
     authorized_no_tools: "Autoryzowano. Narzędzia niedostępne."
     connected: "Połączono"
+    named_account: 'Hermes nazwał to konto {name}: {alias}. Nazwę możesz zmienić w dowolnej chwili.'
     waiting: "Oczekiwanie…"
   editor:
     only_interactive: "Zewnętrzny edytor jest dostępny tylko w interaktywnym CLI."
@@ -2567,7 +2707,7 @@ cli:
   secret:
     bell_sudo: "hasło sudo"
     sudo_timeout: "⏱ Limit czasu — kontynuuję bez sudo"
-    sudo_received: "✓ Hasło odebrane (zapamiętane na czas sesji)"
+    sudo_received: "✓ Hasło odebrane (przechowywane w pamięci i przekazywane do sudo w tej sesji, a nie do modelu; wyniki poleceń nadal trafiają do modelu)"
     sudo_skipped: "⏭ Pominięto"
     bell_unlock: "odblokuj {name}"
     stays_locked: "⏭ {name} pozostaje zablokowany"
@@ -2614,11 +2754,20 @@ cli:
     removed: "Usunięto element kolejki {index}: {preview}"
     item_not_found: "Nie znaleziono elementu kolejki {index}. Bieżący rozmiar: {size}"
     usage_edit: "Użycie: /queue edit <number> <new prompt>"
+    usage_remove: 'Użycie: /queue rm <number>'
     updated: "Zaktualizowano element kolejki {index}: {preview}"
     usage_move: "Użycie: /queue move <from> <to>"
     move_out_of_range: "Przeniesienie w kolejce poza zakresem. Bieżący rozmiar: {size}"
     moved: "Przeniesiono element kolejki {source} na {destination}."
     usage_add: "Użycie: /queue add <prompt>"
+    gateway_refused: 'Gateway nie dodał promptu do kolejki: {error}. Nic nie trafiło do kolejki; wyślij ponownie po zakończeniu tury.'
+    submit_unknown: Gateway nie odpowiedział ({error}), więc prompt może już być w kolejce. Sprawdź /queue list, zanim wyślesz go ponownie.
+    move_gateway_fifo: Gateway uruchamia prompty z kolejki w kolejności wysłania; zamiast przenosić, edytuj lub usuń wybrany prompt.
+    remove_refused: 'Nie udało się usunąć elementu kolejki {index}: {error}'
+    edit_refused: 'Nie udało się edytować elementu kolejki {index}: {error}'
+    already_started: Element kolejki {index} już się rozpoczął; działa w wysłanej wersji.
+    started_stopped: Element kolejki {index} już się rozpoczął; gateway go zatrzymał.
+    change_unknown: Gateway nie odpowiedział w sprawie elementu kolejki {index} ({error}); sprawdź /queue list, zanim spróbujesz ponownie.
   reload:
     env_reloaded: "Przeładowano .env (zaktualizowane zmienne: {count})"
   steer:
@@ -2641,6 +2790,9 @@ cli:
     invalid_count: "(._.) Nieprawidłowa liczba {value} — użyj /undo lub /undo N."
     removes_last_exchange: "Usuwa z historii ostatnią wymianę użytkownik/asystent."
     removes_last_turns: "Usuwa z historii ostatnie tury użytkownika: {count}."
+  viewer_turn:
+    continued_on: '── kontynuowane na: {surface} ──'
+    continued_elsewhere: ── kontynuowane gdzie indziej ──
   resume:
     tool_calls_one: "[{count} wywołanie narzędzia: {names}]"
     tool_calls_other: "[wywołań narzędzi: {count}: {names}]"
@@ -2653,6 +2805,7 @@ cli:
     compressed_into: "Sesja {session_id} została skompresowana do {descendant}; wznawiam sesję potomną z Twoim zapisem."
     cannot_resume: "Nie można wznowić sesji: {error}"
     cannot_resume_prefix: "Nie można wznowić sesji:"
+    kanban_owned: ⛔ Sesja {session_id} to transkrypcja procesu roboczego Kanban. Wznowienie jej tutaj utworzyłoby proces zapisujący, którego tablica Kanban nie może obserwować ani nadzorować — zamiast tego ponów lub odblokuj kartę na tablicy, aby następnym uruchomieniem zarządzał dyspozytor.
     resumed_session: "↻ Wznowiono sesję"
     counts_one: "({count} wiadomość użytkownika, łącznie wiadomości: {total})"
     counts_other: "(wiadomości użytkownika: {count}, łącznie wiadomości: {total})"
@@ -2706,7 +2859,7 @@ cli:
     delivering_leftover_steer: "⏩ Dostarczam pozostałe /steer jako następną turę: '{preview}'"
     reasoning_label: "Rozumowanie"
     reasoning_more_lines: "... (jeszcze {count} wierszy — /reasoning full, aby pokazać)"
-    billing_cta_nous: "Uruchom [bold]/topup[/], aby dodać środki, lub [bold]/subscription[/], aby zmienić plan."
+    billing_cta_nous: "Uruchom [bold]/billing topup[/], aby dodać środki, lub [bold]/billing upgrade[/], aby zmienić plan."
     billing_cta_provider: "Dodaj środki u {provider}"
     your_provider: "swojego dostawcy"
     billing_cta_switch: "Albo zmień dostawcę przez [bold]/model <model> --provider <provider>[/]."
@@ -2800,7 +2953,7 @@ cli:
     battery_none_nothing_shown: "nie wykryto baterii, więc nic się tu nie pojawi"
     battery_currently: " — obecnie {reading}"
     battery_state: "Wskaźnik baterii {state}{detail}"
-    battery_usage: "Użycie: /battery [on|off|status]"
+    battery_usage: 'Użycie: /statusbar battery [on|off|status]'
     battery_on: "Wskaźnik baterii włączony{detail}"
     battery_off: "Wskaźnik baterii wyłączony"
     latency_label: "{value}s"
@@ -2815,8 +2968,11 @@ cli:
     goal_turns: "⊙ cel {used}/{max}"
     goal: "⊙ cel"
     ctx_pinned: " przypięty"
+    ctx_fallback: ' zapasowy'
     ctx_unknown: "ctx --"
     yolo_badge: "⚠ YOLO"
+    cache_live: ● ciepły
+    cache_cold: ○ zimny
     stash_header_one: "📌 Schowek ({count} element)"
     stash_header_other: "📌 Schowek (elementy: {count})"
     stash_footer: "↑↓ Enter=przywróć  D=usuń  Esc"
@@ -2894,15 +3050,15 @@ cli:
       full_state_clamped: "przycięte do 10 wierszy"
       effort_line: "Wysiłek rozumowania:  {level}"
       display_line: "Wyświetlanie rozumowania: {display} ({full})"
-      usage: "Użycie: /reasoning <none|minimal|low|medium|high|xhigh|max|ultra|show|hide|full|clamp> [--global]"
+      usage: 'Użycie: /reasoning <{levels}|show|hide|full|clamp> [--global]'
       display_saved: "✓ Wyświetlanie rozumowania: {headline} (zapisano)"
       display_off_note: "Uwaga: wyświetlanie rozumowania jest WYŁ. — uruchom /reasoning show, aby je zobaczyć."
-      valid_levels: "Dozwolone poziomy: none, minimal, low, medium, high, xhigh, max, ultra"
+      valid_levels: 'Dozwolone poziomy: {levels}'
       valid_display: "Wyświetlanie: show, hide"
       valid_scope: "Zakres:       domyślnie na sesję, --global zapisuje na stałe"
       effort_set: "✓ Wysiłek rozumowania ustawiony na '{effort}' {scope}"
     indicator:
-      usage: "Użycie: /indicator [{styles}]"
+      usage: 'Użycie: /statusbar indicator [{styles}]'
       status: "Styl wskaźnika zajętości: {style}"
       unknown_style: "(._.) Nieznany styl wskaźnika: {arg}"
       label: "Styl wskaźnika zajętości"
@@ -2912,7 +3068,9 @@ cli:
       feature_generic: "Tryb szybki"
       feature_anthropic: "Anthropic Fast Mode"
       feature_openai: "Priority Processing"
-      usage: "Użycie: /fast [normal|fast|auto|cold|status] [--global]"
+      feature_ultrafast: OpenAI Ultrafast
+      ultrafast_not_supported: (._.) Ultrafast nie jest dostępny dla {model} na tym koncie lub tej trasie.
+      usage: 'Użycie: /fast [normal|fast|auto|cold|ultrafast|status] [--global]'
       status: "{feature}: {status}"
       set_to: "✓ {feature}: ustawiono {value} {scope}"
     hatch:
@@ -2920,7 +3078,7 @@ cli:
       progress_save: "┊ zapisywanie…"
       progress_drawing: "┊ rysowanie: {state}…"
       describe_prompt: "(o_o) Opisz swojego zwierzaka: "
-      usage: "(o_o) Użycie: /hatch <opis>  (np. /hatch a tiny cyber fox)"
+      usage: '(o_o) Użycie: /pet hatch <opis>  (np. /pet hatch a tiny cyber fox)'
       default_name: "Zwierzak"
       designing: "(o_o) Projektowanie '{concept}'… (około minuty wywołań modelu obrazów)"
       base_failed: "(x_x) Nie udało się wygenerować bazowego wyglądu: {error}"
@@ -2960,9 +3118,9 @@ cli:
       chat_turn_undone: "Tura czatu cofnięta, aby odpowiadała przywróconemu stanowi plików."
     snapshot:
       unknown_subcommand: "Nieznane podpolecenie: {subcommand}"
-      usage: "Użycie: /snapshot [list|create [label]|restore <id>|prune [N]]"
+      usage: 'Użycie: /backup snapshot [list|create [label]|restore <id>|prune [N]]'
       none_yet: "Brak migawek stanu."
-      create_hint: "Utwórz migawkę: /snapshot create [label]"
+      create_hint: 'Utwórz migawkę: /backup snapshot create [label]'
       list_header: "Migawki stanu ({dir}/state-snapshots/):"
       col_num: "#"
       col_id: "ID"
@@ -2971,20 +3129,21 @@ cli:
       col_label: "Etykieta"
       created: "Utworzono migawkę: {snapshot_id}"
       nothing_to_snapshot: "Nie znaleziono plików stanu do zapisania w migawce."
-      usage_restore: "Użycie: /snapshot restore <snapshot-id>"
+      usage_restore: 'Użycie: /backup snapshot restore <snapshot-id>'
       most_recent: "Najnowsza: {snapshot_id}"
       invalid_number: "Nieprawidłowy numer migawki. Użyj 1-{max}."
       restored: "Przywrócono stan z: {snapshot_id}"
       restart_recommended: "Zalecany restart procesów gateway/panelu, aby uwzględniły zmiany w state.db."
       not_found: "Nie znaleziono migawki: {snapshot_id}"
-      usage_prune: "Użycie: /snapshot prune [keep-count]"
+      restore_incomplete: Migawka {snapshot_id} nie została w pełni przywrócona; niektóre pliki odrzucono (zobacz logi)
+      usage_prune: 'Użycie: /backup snapshot prune [keep-count]'
       pruned: "Usunięto stare migawki: {deleted} (zachowano {keep})."
     export:
-      usage: "Użycie: /export [profile] [-o output.tar.gz]"
+      usage: 'Użycie: /backup export [profile] [-o output.tar.gz]'
       exported: "✓ Wyeksportowano '{name}' do {path}"
-      share_hint: "Udostępnij: druga osoba uruchamia /import lub `hermes profile import <archive>`."
+      share_hint: 'Udostępnij: druga osoba uruchamia /backup import lub `hermes profile import <archive>`.'
     import:
-      usage: "Użycie: /import <archive.tar.gz> [--name <name>]"
+      usage: 'Użycie: /backup import <archive.tar.gz> [--name <name>]'
       imported: "✓ Zaimportowano profil '{name}' do {path}"
       wrapper_created: "Utworzono wrapper: {path}"
       use_it: "Użyj go: hermes -p {name}"
@@ -3070,7 +3229,7 @@ cli:
       resumed_other: "↻ Wznowiono sesję {session_id}{title} (wiadomości użytkownika: {count}, łącznie {total})"
       resumed_empty: "↻ Wznowiono sesję {session_id}{title} — brak wiadomości, zaczynam od nowa."
       not_found: "Nie znaleziono sesji: {target}"
-      not_found_hint: "Użyj /sessions lub `hermes sessions list`, aby zobaczyć dostępne sesje."
+      not_found_hint: "Użyj /resume lub `hermes sessions list`, aby zobaczyć dostępne sesje."
       compressed_redirect: "Sesja {session_id} została skompresowana do {resolved_id}; wznawiam sesję potomną z Twoim transkryptem."
     sessions:
       none_yet: "(._.) Brak wcześniejszych sesji."
@@ -3237,11 +3396,11 @@ cli:
       already_default: "Przeglądarka nie jest podłączona do działającej przeglądarki z rodziny Chromium (już używany jest tryb domyślny)"
       disconnected: "🌐 Przeglądarka odłączona od działającej przeglądarki z rodziny Chromium"
       reverted: "Narzędzia przeglądarki przywrócone do trybu domyślnego (lokalny headless lub dostawca chmurowy)"
-      status_lightpanda: "🌐 Przeglądarka: lokalna Lightpanda (agent-browser --engine lightpanda)"
+      status_lightpanda: '🌐 Przeglądarka: lokalna Lightpanda (lightpanda serve)'
       status_lightpanda_note: "⚡ Lightpanda: szybsza nawigacja, brak obsługi zrzutów ekranu"
       status_lightpanda_fallback: "Automatyczne przejście na Chromium dla zrzutów ekranu i nieudanych poleceń"
       status_chrome: "🌐 Przeglądarka: lokalne headless Chromium (agent-browser --engine chrome)"
-      status_auto: "🌐 Przeglądarka: lokalne headless Chromium (agent-browser)"
+      status_auto: '🌐 Przeglądarka: lokalne headless Chromium'
       status_browser_use: "🌐 Przeglądarka: tryb Browser Use (browser_exec przez Browser Use CLI 3.0)"
       status_browser_use_note: "Lokalny Chrome przez CDP lub przeglądarki chmurowe Browser Use"
       status_use_off_hint: "/browser use off      — wróć do wbudowanych narzędzi przeglądarki"
@@ -3251,10 +3410,13 @@ cli:
       status_cloud: "🌐 Przeglądarka: {provider} (chmura)"
       status_connect_hint: "/browser connect      — podłącz do swojej działającej przeglądarki z rodziny Chromium"
       status_disconnect_hint: "/browser disconnect   — wróć do trybu domyślnego"
-      usage: "Użycie: /browser connect|disconnect|status|use"
+      usage: 'Użycie: /browser connect|disconnect|status'
       usage_connect: "connect      Podłącz narzędzia przeglądarki do swojej działającej sesji przeglądarki z rodziny Chromium"
       usage_disconnect: "disconnect   Wróć do domyślnego backendu przeglądarki"
       usage_status: "status       Pokaż bieżący tryb przeglądarki"
+      remote_gateway: /browser connect i /browser disconnect zarządzają przeglądarką z rodziny Chromium na hoście gateway — dostępne tylko po połączeniu z lokalnym gateway.
+      checking: Sprawdzanie zdalnego debugowania przeglądarki z rodziny Chromium pod adresem {url}...
+      status_gateway_default: '🌐 Przeglądarka: domyślny backend przeglądarki gateway (brak aktywnego połączenia CDP)'
       usage_use: "use [off]    Przełącz na tryb Browser Use (CLI 3.0) / wróć do wbudowanych narzędzi"
     heartbeat:
       label: "Heartbeaty"
@@ -3288,8 +3450,8 @@ cli:
       goal_defers_note: "Uwaga: tą sesją steruje aktywny /goal — wybudzenia pętli są odkładane, dopóki cel się nie zakończy, nie zostanie wstrzymany lub odłożony."
     subgoal:
       no_goal: "Brak aktywnego celu. Ustaw go poleceniem /goal <text>."
-      usage_remove: "Użycie: /subgoal remove <n>"
-      remove_needs_int: "/subgoal remove: <n> musi być liczbą całkowitą (indeks od 1)."
+      usage_remove: 'Użycie: /goal remove <n>'
+      remove_needs_int: '/goal remove: <n> musi być liczbą całkowitą (indeks od 1).'
       removed: "✓ Usunięto podcel {index}: {text}"
       cleared_one: "✓ Wyczyszczono {count} podcel."
       cleared_other: "✓ Wyczyszczono podcele: {count}."
@@ -3312,7 +3474,7 @@ cli:
       editor_failed: "(>_<) Nie można otworzyć edytora: {error}"
       empty: "(._.) Pusty prompt — nic nie wysłano."
     focus:
-      usage: "Użycie: /focus [on|off|status]"
+      usage: 'Użycie: /verbose focus [on|off|status]'
     toggle:
       save_failed: "Nie udało się zapisać ustawienia {setting} w config.yaml"
     footer:
@@ -3359,11 +3521,16 @@ cli:
     type_help: "Wpisz /help, aby zobaczyć pełną listę."
     ambiguous: "Niejednoznaczne polecenie: {command}"
     did_you_mean_many: "Czy chodziło o: {candidates}?"
+    messaging_only: '{command} działa w czatach komunikatorów (Telegram, Discord, Slack, …), a nie w CLI — niczego nie wysłano.'
   config:
     title: "(^_^) Konfiguracja"
     loaded: "(wczytano)"
     not_found: "(nie znaleziono)"
     microsoft_entra_id: "Microsoft Entra ID"
+    google_vertex_oauth: Google OAuth (Vertex AI)
+    key_cmd_token: token key_cmd (polecenie)
+    minimax_oauth: MiniMax OAuth
+    token_provider: Dostawca tokenów
     api_key_not_set: "Nie ustawiono!"
     value_not_set: "nie ustawiono"
     section_model: "Model"
@@ -3445,7 +3612,7 @@ cli:
   mcp_watch:
     changed_reload_skipped: "🔄 Konfiguracja serwerów MCP zmieniona — przeładowanie pominięto (automatyczne przeładowanie wyłączone)."
     not_applied_run: "Nowe ustawienia NIE zostały jeszcze zastosowane. Aby zastosować je teraz, uruchom:"
-    cache_note: "⚠️  Uwaga: /reload-mcp przebudowuje zestaw narzędzi i unieważnia pamięć podręczną promptów dostawcy (następna wiadomość ponownie wyśle pełne tokeny wejściowe)."
+    cache_note: '⚠️  Uwaga: /reload mcp przebudowuje zestaw narzędzi i unieważnia pamięć podręczną promptów dostawcy (następna wiadomość ponownie wyśle pełne tokeny wejściowe).'
     changed_reloading: "🔄 Konfiguracja serwerów MCP zmieniona — przeładowywanie połączeń..."
   plugin:
     command_error: "Błąd polecenia wtyczki: {error}"
@@ -3457,7 +3624,7 @@ cli:
     timed_out: "Szybkie polecenie przekroczyło limit czasu (30 s)"
     error: "Błąd szybkiego polecenia: {error}"
   reload_mcp:
-    title: "⚠️  /reload-mcp — ostrzeżenie o unieważnieniu pamięci podręcznej promptów"
+    title: "⚠️  /reload mcp — ostrzeżenie o unieważnieniu pamięci podręcznej promptów"
     detail: "Przeładowanie serwerów MCP przebudowuje zestaw narzędzi tej sesji\ni unieważnia pamięć podręczną promptów dostawcy. Następna wiadomość\nponownie wyśle pełne tokeny wejściowe (może to być kosztowne na modelach\nz długim kontekstem lub wysokim rozumowaniem)."
     choice_once: "Zatwierdź jednorazowo"
     choice_once_hint: "przeładuj teraz"
@@ -3466,7 +3633,7 @@ cli:
     choice_cancel: "Anuluj"
     choice_cancel_hint: "pozostaw narzędzia MCP bez zmian"
     unchanged: "Narzędzia MCP bez zmian."
-    always_msg: "🔒 Przyszłe wywołania /reload-mcp będą wykonywane bez potwierdzenia."
+    always_msg: "🔒 Przyszłe wywołania /reload mcp będą wykonywane bez potwierdzenia."
     once_verb: "przeładowywanie"
     reloading: "🔄 Przeładowywanie serwerów MCP..."
     reconnected: "♻️  Połączono ponownie: {names}"
@@ -3479,6 +3646,10 @@ cli:
     total: "📚 Dostępne umiejętności: {count}"
     added_header: "➕ Dodane umiejętności:"
     removed_header: "➖ Usunięte umiejętności:"
+  gateway_restart:
+    waiting: Hermes uruchamia się ponownie, aby dokończyć aktualizację lub restart; czekam na jego powrót…
+    timed_out: Hermes nie wrócił na czas po ponownym uruchomieniu. Sprawdź `hermes gateway status`, a następnie ponownie uruchom `hermes`.
+    stopped: Przerwano oczekiwanie na ponowne uruchomienie Hermesa; niczego nie uruchomiono.
   session_store:
     unavailable_rich: "[bold yellow]⚠ Magazyn sesji niedostępny[/bold yellow] — ta rozmowa [bold]NIE zostanie zapisana[/bold] i nie będzie można jej później wznowić. Wyszukiwanie wcześniejszych sesji jest również wyłączone.\n  Powód: {reason}.\n  {action}\n  [dim]Szczegóły: {details}[/dim]"
     unavailable_plain: "OSTRZEŻENIE: Magazyn sesji niedostępny — ta rozmowa NIE zostanie zapisana i nie będzie można jej później wznowić. Powód: {reason}. {action}"
@@ -3523,6 +3694,7 @@ cli:
     label_current_context: "Bieżący kontekst:"
     label_messages: "Wiadomości:"
     label_compressions: "Kompresje:"
+    label_prompt_cache: 'Cache promptu:'
   verbose:
     label_off: "Postęp narzędzi: WYŁ."
     detail_off: "tryb cichy, tylko końcowa odpowiedź."
@@ -3532,6 +3704,7 @@ cli:
     detail_all: "pokazuj każde wywołanie narzędzia."
     label_verbose: "Postęp narzędzi: SZCZEGÓŁOWY"
     detail_verbose: "pełne argumenty, wyniki i bloki myślenia."
+    usage: 'Użycie: /verbose [off|new|all|verbose] · /verbose focus [on|off|status]'
   whoami:
     you_label: "Ty:"
     you_value: "cli (lokalny terminal)"
@@ -3544,8 +3717,52 @@ cli:
     shallow_clone_keeping: "⚠ Płytki klon — nie można sprawdzić stanu push, zachowuję: {path}"
     next_session_deepens: "Następna sesja `hermes -w` pogłębi klon i automatycznie usunie scalone worktree."
     unpushed_keeping: "⚠ Worktree ma niewypchnięte commity, zachowuję: {path}"
+    uncommitted_keeping: '⚠ Worktree ma niezacommitowane zmiany, zachowuję: {path}'
+    kept_reason: '⚠ Zachowuję worktree ({reason}): {path}'
     clean_up_manually: "Aby wyczyścić ręcznie: git worktree remove --force {path}"
     cleaned_up: "✓ Worktree wyczyszczono: {path}"
+    exit_question_dirty: 'Ten worktree ma niezacommitowane zmiany: {path}'
+    exit_question_unpushed: 'Ten worktree ma commity, których nie wypchnięto: {path}'
+    exit_choice_keep: Zachowaj worktree (domyślnie)
+    exit_choice_archive: Zarchiwizuj i usuń (można przywrócić)
+    exit_choice_discard: Usuń i odrzuć zmiany
+    archiving: Archiwizowanie {path} … (w przypadku dużego drzewa może to potrwać)
+    archived: '✓ Worktree zarchiwizowany w {ref} i usunięty: {path}'
+    restore_hint: 'Przywróć poleceniem: hermes worktree restore {name}'
+    archive_failed: '✗ Nie udało się zarchiwizować {path}, zachowuję: {error}'
+    archived_kept: '✓ Worktree zarchiwizowany w {ref}, ale zachowany ({reason}): {path}'
+    sweep_archived_removed: zarchiwizowano i usunięto → {ref}
+    sweep_archived_kept: zarchiwizowano, zachowano ({reason}) → {ref}
+    discarded: 'Worktree usunięty, a jego zmiany odrzucone: {path}'
+  backtrack:
+    title: ↺ Transkrypcja — wybierz prompt do edycji
+    keys_hint: Przeglądanie transkrypcji · ↑↓/jk przewijanie · ←→/hl prompty · ↵ edycja · f odgałęzienie · esc wstecz
+    prime_hint: ponownie esc, aby edytować poprzednią wiadomość
+    no_previous: Brak poprzedniej wiadomości do edycji.
+    editing_hint: ↺ Edycja promptu {number} — Enter cofa do tego miejsca i wysyła · Esc Esc anuluje
+    edit_cancelled: ↺ Cofanie anulowane; niczego nie usunięto.
+    rewound: '↺ Cofnięto do promptu {number} (zarchiwizowane wiadomości: {count}); wysyłam zmieniony prompt.'
+    forked: ⑂ Utworzono odgałęzienie przed promptem {number}; oryginalna sesja {parent} pozostaje bez zmian. Edytuj prompt poniżej i naciśnij Enter, aby wysłać.
+    nothing: (._.) Brak wcześniejszych promptów, do których można cofnąć.
+    target_changed: (x_x) Sesja zmieniła się, odkąd wybrano prompt {number}; niczego nie usunięto. Twoja edycja wróciła do pola wiadomości.
+    invalid: (._.) Brak promptu {value} — wybierz od 1 do {total}.
+    usage: 'Użycie: /rewind [N | fork N]'
+    rewind_failed: '(x_x) Cofanie nie powiodło się; historia nie została zmieniona: {error}'
+  modern:
+    thought_for: Myślał przez {seconds}s
+    thought: Przemyślano
+    working: Pracuję…
+    preparing: Przygotowuję {what}…
+    hint_steer: pokieruj
+    hint_queue: do kolejki
+    hint_interrupt: przerwij
+    hint_stop: zatrzymaj
+    hint_commands: polecenia
+    hint_files: pliki
+    hint_shell: powłoka
+    placeholder_busy_steer: pisz, aby pokierować tą turą · Tab dodaje do kolejki na później
+    placeholder_busy_interrupt: pisz, aby zmienić kierunek tej tury · Tab dodaje do kolejki na później
+    placeholder_busy_queue: pisz, aby dodać wiadomość do kolejki po tej turze
 display:
   verb:
     web_search: "Przeszukiwanie sieci"
@@ -3755,7 +3972,7 @@ tips:
   t022: "/browser connect podłącza narzędzia przeglądarki do działającej przeglądarki z rodziny Chromium przez CDP."
   t023: "/plugins wyświetla zainstalowane wtyczki i ich status."
   t024: "/cron zarządza zaplanowanymi zadaniami — skonfiguruj cykliczne prompty z dostarczaniem na dowolną platformę."
-  t025: "/reload-mcp przeładowuje konfigurację serwerów MCP na gorąco, bez restartu."
+  t025: "/reload mcp przeładowuje konfigurację serwerów MCP na gorąco, bez restartu."
   t026: "/usage pokazuje zużycie tokenów, podział kosztów i czas trwania sesji."
   t027: "/insights pokazuje analitykę zużycia z ostatnich 30 dni."
   t028: "/paste sprawdza, czy w schowku jest obraz, i dołącza go do Twojej następnej wiadomości."
@@ -3802,7 +4019,7 @@ tips:
   t069: "hermes skills tap add myorg/skills-repo dodaje własne źródło umiejętności na GitHubie."
   t070: "hermes skills snapshot export setup.json eksportuje Twoją konfigurację umiejętności do kopii zapasowej lub udostępnienia."
   t071: "hermes mcp add github --command npx dodaje serwery MCP z wiersza poleceń."
-  t072: "hermes mcp serve uruchamia samego Hermesa jako serwer MCP dla innych agentów."
+  t072: "hermes mcp-serve uruchamia samego Hermesa jako serwer MCP dla innych agentów."
   t073: "hermes auth add pozwala dodać wiele kluczy API do rotacji w puli danych uwierzytelniających."
   t074: "hermes completion bash >> ~/.bashrc włącza uzupełnianie tabulatorem dla wszystkich poleceń i profili."
   t075: "hermes logs -f śledzi agent.log w czasie rzeczywistym. --level WARNING --since 1h filtruje wynik."
@@ -3828,7 +4045,7 @@ tips:
   t095: "Ustaw approvals.mode: smart, aby LLM automatycznie zatwierdzał bezpieczne polecenia i odrzucał niebezpieczne."
   t096: "Ustaw fallback_model w config.yaml, aby automatycznie przełączać się na zapasowego dostawcę."
   t097: "Ustaw privacy.redact_pii: true, aby hashować identyfikatory użytkowników i numery telefonów przed wysłaniem do LLM."
-  t098: "Ustaw browser.record_sessions: true, aby automatycznie nagrywać sesje przeglądarki jako wideo WebM."
+  t098: 'Ustaw browser.headed: true, aby oglądać lokalne okno Chromium, gdy agent przegląda strony.'
   t099: "Ustaw worktree: true w config.yaml, aby zawsze tworzyć worktree git (to samo co hermes -w)."
   t100: "Ustaw security.website_blocklist.enabled: true, aby blokować wybrane domeny w narzędziach webowych."
   t101: "Ustaw cron.wrap_response: false, aby dostarczać surowy wynik agenta bez nagłówka/stopki crona."
@@ -3845,8 +4062,8 @@ tips:
   t112: "patch obsługuje format V4A do zbiorczej edycji wielu plików w jednym wywołaniu."
   t113: "read_file podpowiada podobne nazwy plików, gdy plik nie zostanie znaleziony."
   t114: "read_file automatycznie deduplikuje — ponowny odczyt niezmienionego pliku zwraca lekki skrót."
-  t115: "browser_vision robi zrzut ekranu i analizuje go za pomocą AI — działa z CAPTCHA i treściami wizualnymi."
-  t116: "browser_console może wykonywać wyrażenia JavaScript w kontekście strony."
+  t115: "Ustaw browser.user_data_dir na folder, aby zachować jeden trwały profil Chromium — logowania do witryn przetrwają między sesjami."
+  t116: "browser.chromium_args dodaje flagi Chromium do lokalnych sesji przeglądarki, na przykład --lang=de."
   t117: "image_generate tworzy obrazy za pomocą FLUX 2 Pro z automatycznym powiększaniem 2x."
   t118: "text_to_speech zamienia tekst na dźwięk — na Telegramie odtwarzany jako wiadomości głosowe."
   t119: "send_message może dotrzeć do dowolnej podłączonej platformy komunikacyjnej z poziomu sesji."
@@ -3900,7 +4117,7 @@ tips:
   t167: "Zatwierdzanie niebezpiecznych poleceń ma 4 poziomy: jednorazowo, na sesję, zawsze (trwała lista dozwolonych), odrzuć."
   t168: "Inteligentny tryb zatwierdzania używa LLM do automatycznego zatwierdzania bezpiecznych poleceń i oznaczania niebezpiecznych."
   t169: "Ochrona przed SSRF blokuje sieci prywatne, loopback, adresy link-local i adresy metadanych chmury."
-  t170: "Skanowanie Tirith przed wykonaniem wykrywa podszywanie się homografami w URL i wzorce pipe-to-interpreter."
+  t170: "Identyfikatory sesji zaczynają się od znacznika czasu (20250305_091523_abcd), więc sortowanie działa naturalnie w ls i jq."
   t171: "Podprocesy MCP otrzymują przefiltrowane środowisko — przechodzą tylko bezpieczne zmienne systemowe."
   t172: "Pliki kontekstu (.hermes.md, AGENTS.md) są przed załadowaniem skanowane pod kątem prompt injection."
   t173: "command_allowlist w config.yaml trwale zatwierdza wybrane wzorce poleceń powłoki."
@@ -3910,13 +4127,13 @@ tips:
   t177: "Hermes ładuje kontekst projektu z .hermes.md, AGENTS.md, CLAUDE.md lub .cursorrules (pierwszy znaleziony)."
   t178: "Pliki AGENTS.md w podkatalogach są odkrywane stopniowo, gdy agent wchodzi do kolejnych folderów."
   t179: "Pliki kontekstu są ograniczone do 20 000 znaków z inteligentnym przycinaniem początku/końca."
-  t180: "Pięciu dostawców przeglądarki: lokalny Chromium, Browserbase, Browser Use, Camofox i Firecrawl."
-  t181: "Camofox to przeglądarka antydetekcyjna — fork Firefoksa z fałszowaniem odcisku palca w C++."
-  t182: "browser_navigate automatycznie zwraca migawkę strony — nie trzeba potem wywoływać browser_snapshot."
-  t183: "browser_vision z annotate=true nakłada numerowane etykiety na elementy interaktywne."
-  t184: "hermes mcp otwiera interaktywną listę wyboru zatwierdzonych przez Nous MCP, które instalujesz jednym klawiszem."
-  t185: "hermes mcp catalog wyświetla zatwierdzone przez Nous serwery MCP dołączone do repozytorium."
-  t186: "hermes mcp install <name> instaluje pozycję z katalogu, pyta o dane uwierzytelniające i pozwala wybrać, które z jej narzędzi włączyć."
+  t180: 'Backendy przeglądarki: lokalny Chromium, Lightpanda, Browserbase, Browser Use i Firecrawl — oraz Camofox jako wtyczka.'
+  t181: 'Camofox (antydetekcyjny Firefox) jest teraz wtyczką: hermes plugins install camofox.'
+  t182: "browser_exec wykonuje kilka kroków w przeglądarce w jednym wywołaniu Pythona — nawigację, pobieranie danych i klikanie razem."
+  t183: 'browser.dialog_policy określa obsługę natywnych okien dialogowych strony: must_respond (agent odpowiada przez browser_dialog), auto_dismiss lub auto_accept.'
+  t184: "hermes mcp add <name> --url <url> --auth oauth łączy zdalny serwer MCP i loguje Cię przez OAuth."
+  t185: "hermes mcp configure <name> otwiera listę, na której wybierasz, które narzędzia serwera widzi agent."
+  t186: "hermes mcp test <name> łączy się ze skonfigurowanym serwerem MCP i wyświetla jego narzędzia. Uruchom to zaraz po dodaniu serwera."
   t187: "Serwery MCP konfiguruje się w config.yaml — obsługiwane są transporty stdio i HTTP."
   t188: "Filtrowanie narzędzi per serwer: tools.include tworzy białą listę, a tools.exclude czarną listę wybranych narzędzi."
   t189: "Serwery MCP automatycznie generują zestawy narzędzi w czasie działania — hermes tools może je przełączać per platforma."
@@ -3930,7 +4147,7 @@ tips:
   t197: "Zapisywanie trajektorii (--save-trajectories) rejestruje pełne ślady użycia narzędzi do trenowania modeli."
   t198: "Trzy typy wtyczek: ogólne (narzędzia/hooki), dostawcy pamięci i silniki kontekstu."
   t199: "hermes plugins install owner/repo instaluje wtyczki bezpośrednio z GitHuba."
-  t200: "Zewnętrzni dostawcy pamięci: Honcho, OpenViking, Mem0 w pakiecie; Hindsight i inne przez hermes plugins install."
+  t200: 'Zewnętrzni dostawcy pamięci: Honcho, Hindsight, Mem0, OpenViking i inni przez hermes plugins install.'
   t201: "Hooki wtyczek obejmują pre/post_tool_call, pre/post_llm_call oraz transform_terminal_output do kanonizacji wyjścia."
   t202: "Buforowanie promptów (Anthropic) obniża koszty, ponownie wykorzystując zbuforowane prefiksy promptu systemowego."
   t203: "Agent generuje tytuły sesji automatycznie w wątku w tle — bez wpływu na opóźnienia."
@@ -3974,12 +4191,12 @@ tips:
   t241: "Gateway buforuje instancje AIAgent per sesja — zniszczenie tego bufora psuje buforowanie promptów Anthropic."
   t242: "Każda strona może udostępniać umiejętności przez /.well-known/skills/index.json — Skills Hub wykrywa je automatycznie."
   t243: "Dziennik audytu umiejętności w ~/.hermes/skills/.hub/audit.log rejestruje każdą operację instalacji i usunięcia."
-  t244: "Nieaktualne worktree gita są czyszczone automatycznie przy starcie: czyste, w pełni scalone drzewa są usuwane; zmiany niezatwierdzone lub niewypchnięte są zawsze zachowywane."
+  t244: 'Nieaktualne worktree gita są czyszczone automatycznie: czyste, scalone drzewa są usuwane; bezczynne drzewa z niezacommitowanymi lub niewypchniętymi zmianami są najpierw archiwizowane i można je przywrócić przez hermes worktree restore.'
   t245: "Profile zakresują stan Hermes przez HERMES_HOME; podprocesy narzędzi hosta zachowują Twój prawdziwy HOME, chyba że terminal.home_mode ma wartość profile."
   t246: "Zmienna środowiskowa HERMES_HOME_MODE (ósemkowo, np. 0701) ustawia własne uprawnienia katalogu na potrzeby przechodzenia przez serwer WWW."
   t247: "Tryb kontenera: umieść .container-mode w HERMES_HOME, a CLI hosta automatycznie przełączy się do kontenera."
   t248: "Ctrl+C ma 5 poziomów priorytetu: anuluj nagrywanie → anuluj pytania → anuluj listę wyboru → przerwij agenta → wyjdź."
-  t249: "Każde przerwanie podczas pracy agenta jest zapisywane w ~/.hermes/interrupt_debug.log ze znacznikami czasu."
+  t249: "Przerwania podczas pracy agenta są zapisywane w agent.log (zobacz przez `hermes logs`); ustaw HERMES_DEBUG_INTERRUPT=1, aby uzyskać szczegółowy ślad."
   t250: "BROWSER_CDP_URL łączy narzędzia przeglądarki z dowolną działającą przeglądarką z rodziny Chromium — akceptuje WebSocket, HTTP lub host:port."
   t251: "BROWSERBASE_ADVANCED_STEALTH=true włącza zaawansowaną ochronę przed wykrywaniem z własnym Chromium (plan Scale)."
   t252: "CLI automatycznie przełącza się w tryb kompaktowy w terminalach węższych niż 80 kolumn."
@@ -3992,7 +4209,7 @@ tips:
   t259: "Modele GPT i Codex otrzymują specjalne wskazówki w prompcie systemowym dotyczące dyscypliny i obowiązkowego użycia narzędzi."
   t260: "Modele Gemini otrzymują dopasowane dyrektywy dotyczące ścieżek bezwzględnych, równoległych wywołań narzędzi i poleceń nieinteraktywnych."
   t261: "context.engine w config.yaml można ustawić na nazwę wtyczki, aby użyć alternatywnej strategii zarządzania kontekstem."
-  t262: "Migawki stron przeglądarki powyżej 15 000 znaków są przycinane lub automatycznie streszczane; pełna migawka trafia do cache/web do przeglądania przez read_file."
+  t262: "Przy przeglądarce w chmurze adresy localhost i LAN otwierają się w lokalnym Chromium (browser.auto_local_for_private_urls, domyślnie włączone)."
   t263: "Kompresor wykonuje tani wstępny przebieg: wyjścia narzędzi powyżej 200 znaków są zastępowane symbolami zastępczymi, zanim uruchomi się LLM."
   t264: "Gdy kompresja się nie powiedzie, kolejne próby są wstrzymywane na 10 minut, aby nie zasypywać API żądaniami."
   t265: "Długie niebezpieczne polecenia (>70 znaków) mają w pytaniu o zatwierdzenie opcję „view”, by najpierw zobaczyć pełny tekst."
@@ -4005,7 +4222,7 @@ tips:
   t272: "GPT-5 i Codex używają w formacie wiadomości roli 'developer' zamiast 'system'."
   t273: "Nadpisania pomocnicze per zadanie: auxiliary.vision.provider, auxiliary.compression.model itd. w config.yaml."
   t274: "Klient pomocniczy traktuje 'main' jako alias dostawcy — rozwija się do Twojego faktycznego głównego dostawcy i modelu."
-  t275: "hermes claw migrate --dry-run pokazuje podgląd migracji z OpenClaw bez zapisywania czegokolwiek."
+  t275: "hermes import-agent openclaw --dry-run pokazuje podgląd migracji z OpenClaw bez zapisywania czegokolwiek."
   t276: "Ścieżki plików wklejone w cudzysłowach lub ze spacjami poprzedzonymi ukośnikiem są obsługiwane automatycznie — bez ręcznego czyszczenia."
   t277: "Polecenia z ukośnikiem nigdy nie uruchamiają zwijania dużych wklejeń — /command z dużymi argumentami działa poprawnie."
   t278: "W trybie przerywania polecenia z ukośnikiem wpisane podczas pracy agenta omijają logikę przerwania i wykonują się natychmiast."
@@ -4016,7 +4233,7 @@ tips:
   t283: "Kwarantanna umiejętności w ~/.hermes/skills/.hub/quarantine/ przechowuje umiejętności oczekujące na przegląd bezpieczeństwa."
   t284: "/steer <prompt> wstrzykuje notatkę po następnym wywołaniu narzędzia — skoryguj kierunek w trakcie zadania bez przerywania."
   t285: "/goal <text> ustawia stały cel w pętli Ralpha — Hermes automatycznie kontynuuje turę po turze, aż sędzia uzna zadanie za wykonane."
-  t286: "/snapshot create [label] zapisuje pełną migawkę stanu konfiguracji Hermes; /snapshot restore <id> pozwala później ją przywrócić."
+  t286: "/backup snapshot create [label] zapisuje pełną migawkę stanu konfiguracji Hermes; /backup snapshot restore <id> pozwala później ją przywrócić."
   t287: "/copy [N] kopiuje do schowka ostatnią odpowiedź asystenta, a z liczbą — N-tą od końca."
   t288: "/redraw wymusza pełne przerysowanie interfejsu, naprawiając rozjechany terminal po zmianie rozmiaru w tmux lub artefaktach zaznaczania myszą."
   t289: "/agents (alias /tasks) pokazuje aktywnych agentów i działające zadania w tle w bieżącej sesji."
@@ -4071,12 +4288,12 @@ tips:
   t338: "/status pokazuje w skrócie informacje o sesji: identyfikator, tytuł, model, zużycie tokenów i czas trwania."
   t339: "/image <path> dołącza lokalny plik obrazu do następnego promptu bez wklejania ani przeciągania."
   t340: "/platforms pokazuje stan połączenia gatewaya i platform komunikacyjnych bezpośrednio z czatu."
-  t341: "/commands stronicuje pełną listę poleceń z ukośnikiem i zainstalowanych umiejętności — przydatne na platformach bez uzupełniania tabulatorem."
+  t341: "/help stronicuje pełną listę poleceń z ukośnikiem i zainstalowanych umiejętności — przydatne na platformach bez uzupełniania tabulatorem."
   t342: "/toolsets wypisuje każdy dostępny zestaw narzędzi, abyś wiedział, co akceptuje -t/--toolsets."
   t343: "/voice tts przełącza tryb tylko-TTS — agent odpowiada głosem, ale prompty nadal wpisujesz."
-  t344: "/reload-skills ponownie skanuje ~/.hermes/skills/, więc dodane umiejętności pojawiają się bez restartu sesji."
-  t345: "/indicator kaomoji|emoji|unicode|ascii wybiera styl wskaźnika zajętości TUI pokazywanego podczas pracy agenta."
-  t346: "/debug przesyła pakiet diagnostyczny (informacje o systemie + logi) i zwraca linki do udostępnienia — działa też na czacie."
+  t344: "/reload skills ponownie skanuje ~/.hermes/skills/, więc dodane umiejętności pojawiają się bez restartu sesji."
+  t345: "/statusbar indicator kaomoji|emoji|unicode|ascii wybiera styl wskaźnika zajętości TUI pokazywanego podczas pracy agenta."
+  t346: "/debug upload przesyła podsumowanie (wersje, klucze konfiguracji, liczba błędów; bez treści logów) i zwraca link do udostępnienia — działa też na czacie."
   t347: "hermes -z \"<prompt>\" to najczystszy tryb jednorazowy: na stdout trafia tylko końcowa odpowiedź — idealny do potoków w skryptach."
   t348: "hermes chat --pass-session-id wstrzykuje identyfikator sesji do promptu systemowego, aby agent mógł się do niego odwoływać."
   t349: "hermes chat --image path/to/pic.png dołącza lokalny obraz do pojedynczego zapytania -q bez osobnego kroku przesyłania."
@@ -4105,8 +4322,8 @@ tips:
   t372: "image_gen.model w config.yaml wybiera model FAL: flux-2/klein, gpt-image-2, nano-banana-pro i inne."
   t373: "image_gen.provider kieruje generowanie obrazów przez wtyczkę (OpenAI Images, Codex, FAL) zamiast domyślnego dostawcy."
   t374: "AUXILIARY_VISION_BASE_URL + AUXILIARY_VISION_API_KEY kierują analizę obrazu do dowolnego punktu końcowego zgodnego z OpenAI."
-  t375: "security.tirith_fail_open: false sprawia, że Hermes blokuje polecenia, gdy sam skaner tirith zgłosi błąd."
-  t376: "Zmienna środowiskowa TIRITH_FAIL_OPEN nadpisuje ustawienie tirith_fail_open — szybki przełącznik bez edycji config.yaml."
+  t375: "API_SERVER_MODEL_NAME zmienia nazwę modelu w /v1/models — niezbędne w konfiguracjach Open WebUI z wieloma profilami."
+  t376: "Wtyczki dashboardu są udostępniane z /dashboard-plugins/<name>/ — wrzuć pliki do ~/.hermes/dashboard-plugins/."
   t377: "Czaty --source tool są domyślnie wykluczone z hermes sessions list — podaj --source jawnie, aby je zobaczyć."
   t378: "Identyfikatory sesji mają prefiks ze znacznikiem czasu (20250305_091523_abcd), więc sortowanie w ls i jq działa naturalnie."
   t379: "API_SERVER_MODEL_NAME dostosowuje nazwę modelu w /v1/models — niezbędne w wieloprofilowych konfiguracjach Open WebUI."
@@ -4123,3 +4340,33 @@ tips:
     p09: "Wyjaśnij ten błąd i jak go naprawić"
     p10: "Ustaw przypomnienie lub zaplanuj zadanie cykliczne"
     p11: "Wpisz /, aby przeglądać polecenia, lub Ctrl+P, aby otworzyć paletę"
+account_usage:
+  persistent:
+    summary: '{label}: wykorzystano {used}% (pozostało {remaining}%)'
+    reset: 'Odnowienie: {time}'
+    shares: 'Udział modeli w użyciu:'
+    unavailable: Dane o użyciu są chwilowo niedostępne
+plan_usage:
+  level_free: Free
+  basis_line: 1× = cena {model}
+  resets_in: odnowienie za {duration}
+  resets_soon: wkrótce odnowienie
+  limit_reached: Limit {name} osiągnięty · {resets}
+  limit_day: dzienny
+  limit_week: tygodniowy
+  limit_month: miesięczny
+  limit_top_tier: miesięczny dla dużych modeli
+  then_credits: modele płatne korzystają teraz z Twoich środków (płatność za użycie)
+  then_credits_large: Duże modele korzystają teraz z Twoich środków (płatność za użycie)
+  then_wait: do tego czasu tylko modele Free
+  then_wait_large: Duże modele wstrzymane do tego czasu
+shared:
+  no_provider_for_profile: 'Profil ''{profile}'' nie ma ustawionego dostawcy modelu. Dostawcę wybiera się osobno dla każdego profilu: uruchom `hermes -p {profile} model` lub ustaw model.provider w {config_path}.'
+  undo_rollback:
+    list: '↶ Pliki zmienione w cofniętych turach: {files}. Uruchom /rollback, aby zobaczyć punkty kontrolne i je przywrócić.'
+    more: +{count} więcej
+commands:
+  retired: '`/{old}` to teraz `/{new}`.'
+  platforms_messaging_only: '`/platforms {action}` działa na adapterze uruchomionego gateway: wyślij je z czatu w komunikatorze.'
+  backup_usage: "Użycie: /backup <subcommand>\n/backup snapshot [list|create [label]|restore <id>|prune [N]] — migawki konfiguracji i stanu Hermesa\n/backup export [profile] [-o output.tar.gz] — eksportuj profil do archiwum do udostępnienia\n/backup import <archive.tar.gz> [--name <name>] — importuj udostępnione archiwum profilu jako nowy profil"
+  reload_usage: "Użycie: /reload <mcp|skills>\n/reload mcp — Przeładuj serwery MCP z konfiguracji\n/reload skills — Ponownie przeskanuj ~/.hermes/skills/ w poszukiwaniu dodanych lub usuniętych umiejętności"
